@@ -141,3 +141,51 @@ def draw_annotations(
         )
 
     return canvas
+
+
+def stamp_event_snapshot(
+    annotated_bgr: np.ndarray,
+    *,
+    event_type: str,
+    object_class: str,
+    track_id: int,
+    bbox_xyxy: tuple[float, float, float, float],
+    dwell_seconds: float,
+) -> np.ndarray:
+    """Ensure saved event evidence clearly highlights the triggering object even on EXIT."""
+    snap = annotated_bgr.copy()
+    h, w = snap.shape[:2]
+    x1, y1, x2, y2 = [round(v) for v in bbox_xyxy]
+    x1 = max(0, min(w - 1, x1))
+    y1 = max(0, min(h - 1, y1))
+    x2 = max(0, min(w - 1, x2))
+    y2 = max(0, min(h - 1, y2))
+
+    if event_type == "EXIT" and x2 > x1 and y2 > y1:
+        # Highlight last known region when track already exited frame
+        cv2.rectangle(snap, (x1, y1), (x2, y2), (203, 213, 225), 2)
+        tag = f"EXITED #{track_id} {object_class} ({dwell_seconds:.1f}s)"
+        ty = max(54, y1 - 8)
+        cv2.putText(
+            snap,
+            tag,
+            (x1, ty),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.55,
+            (226, 232, 240),
+            2,
+            cv2.LINE_AA,
+        )
+
+    banner = f"EVENT: {event_type} | #{track_id} {object_class}"
+    cv2.putText(
+        snap,
+        banner,
+        (12, max(54, h - 14)),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.58,
+        (255, 255, 255),
+        2,
+        cv2.LINE_AA,
+    )
+    return snap

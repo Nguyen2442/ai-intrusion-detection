@@ -24,3 +24,8 @@ Cung cấp REST API chuẩn xác để đăng ký, quản lý địa chỉ RTSP,
 
 ## Kế hoạch kiểm thử
 - Test CRUD đầy đủ với FastAPI `TestClient` / `httpx.AsyncClient`: tạo, trùng ID trả `409`, sửa RTSP URL/RoI, probe lỗi/thành công, import/export YAML/JSON, xóa camera.
+
+## Tham chiếu triển khai & Kiểm chứng
+- Modules: [`src/intrusion/api/routes_cameras.py`](../src/intrusion/api/routes_cameras.py), [`src/intrusion/storage/repositories.py`](../src/intrusion/storage/repositories.py), [`src/intrusion/engine/pipeline.py`](../src/intrusion/engine/pipeline.py).
+- Hot-reload: `PUT /api/v1/cameras/{id}/rois` và `PATCH /api/v1/cameras/{id}` tự đồng bộ tên, RoI, và ngưỡng `confidence_threshold` của `ByteTrackTracker` mà không ngắt luồng RTSP khi URL không đổi.
+- Tests: `test_camera_crud_roi_update_and_validation` trong [`tests/test_api_cameras_events.py`](../tests/test_api_cameras_events.py).

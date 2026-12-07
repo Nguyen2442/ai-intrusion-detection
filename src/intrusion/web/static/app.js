@@ -10,6 +10,10 @@ const state = {
   alertFeed: [],
   roiDraftZones: [],
   selectedRoiId: null,
+  eventsOffset: 0,
+  eventsLimit: 50,
+  eventsTotal: 0,
+  editingCameraId: null,
   ws: null,
 };
 
@@ -183,7 +187,7 @@ function renderCameraGrid() {
             </span>
             <div class="section-controls">
               <button class="btn btn-xs btn-secondary" data-edit-roi="${escapeHtml(cam.id)}">RoIs</button>
-              <button class="btn btn-xs btn-secondary" data-view-events="${escapeHtml(cam.id)}">Events (${cam.total_events || 0})</button>
+              <button class="btn btn-xs btn-secondary" id="evt-btn-${escapeHtml(cam.id)}" data-view-events="${escapeHtml(cam.id)}">Events (${cam.total_events || 0})</button>
             </div>
           </div>
         </article>
@@ -256,6 +260,13 @@ function pushAlertToFeed(ev) {
   if (state.alertFeed.length > 40) state.alertFeed.pop();
   renderAlertFeed();
 
+  const cam = state.cameras.find((c) => c.id === ev.camera_id);
+  if (cam) {
+    cam.total_events = (cam.total_events || 0) + 1;
+    const evtBtn = document.getElementById(`evt-btn-${cam.id}`);
+    if (evtBtn) evtBtn.textContent = `Events (${cam.total_events})`;
+  }
+
   if (ev.event_type === "ENTER" || ev.event_type === "DWELL") {
     $("alert-banner-text").textContent =
       `[${ev.event_type}] ${ev.object_class} (#${ev.track_id}) in "${ev.roi_name}" on ${ev.camera_name} (${(ev.confidence * 100).toFixed(0)}%)`;
@@ -319,6 +330,8 @@ async function loadSelectedCameraIntoRoiEditor() {
   }
   state.roiDraftZones = JSON.parse(JSON.stringify(cam.rois || []));
   state.selectedRoiId = state.roiDraftZones[0]?.id || null;
+  const rt = cam.runtime || {};
+  roiEditor.setNativeSize(rt.frame_width || 960, rt.frame_height || 540);
   renderRoiList();
   roiEditor.setRois(state.roiDraftZones, state.selectedRoiId);
   if (state.roiDraftZones[0]) populateRoiForm(state.roiDraftZones[0]);
@@ -329,16 +342,34 @@ async function loadSelectedCameraIntoRoiEditor() {
 function populateRoiForm(roi) {
   $("roi-id").value = roi.id || "";
   $("roi-name").value = roi.name || "";
+  const coordMode = roi.coord_mode || "normalized";
+  $("roi-coord-mode").value = coordMode;
+  roiEditor.setCoordMode(coordMode);
   $("roi-anchor").value = roi.anchor_strategy || "hybrid";
   $("roi-dwell").value = roi.dwell_seconds ?? 3.0;
   $("roi-overlap").value = roi.min_overlap_ratio ?? 0.25;
   $("roi-debounce").value = roi.enter_debounce_frames ?? 3;
+  $("roi-exit-grace").value = roi.exit_grace_seconds ?? 1.5;
   $("roi-points-json").value = JSON.stringify(roi.points || [], null, 2);
   const allowed = new Set(roi.allowed_classes || []);
   $("roi-classes").querySelectorAll("input[type=checkbox]").forEach((cb) => {
     cb.checked = allowed.has(cb.value);
   });
   roiEditor.setDraftPoints(roi.points || []);
+}
+
+function startNewRoiDraft() {
+  const nextIdx = state.roiDraftZones.length + 1;
+  let candidate = `zone_${nextIdx}`;
+  const existing = new Set(state.roiDraftZones.map((r) => r.id));
+  while (existing.has(candidate)) candidate = `zone_${existing.size + Math.floor(Math.random() * 90 + 10)}`;
+  state.selectedRoiId = null;
+  $("roi-id").value = candidate;
+  $("roi-name").value = `Zone ${nextIdx}`;
+  $("roi-points-json").value = "[]";
+  roiEditor.clearDraft();
+  roiEditor.setRois(state.roiDraftZones, null);
+  renderRoiList();
 }
 
 function renderRoiList() {
@@ -387,16 +418,25 @@ function renderRoiList() {
 
 /* ---------------- Event History ---------------- */
 
-async function refreshEvents() {
+async function refreshEvents(resetOffset = false) {
+  if (resetOffset) state.eventsOffset = 0;
   try {
     const res = await api.listEvents({
       camera_id: $("flt-camera").value,
       event_type: $("flt-type").value,
       object_category: $("flt-category").value,
       object_class: $("flt-class").value,
-      limit: 100,
+      roi_id: $("flt-roi").value.trim(),
+      limit: state.eventsLimit,
+      offset: state.eventsOffset,
     });
+    state.eventsTotal = res.total;
     $("events-total").textContent = `${res.total} events`;
+    const pageNum = Math.floor(state.eventsOffset / state.eventsLimit) + 1;
+    const totalPages = Math.max(1, Math.ceil(res.total / state.eventsLimit));
+    $("events-page-info").textContent = `${pageNum}/${totalPages}`;
+    $("btn-events-prev").disabled = state.eventsOffset <= 0;
+    $("btn-events-next").disabled = state.eventsOffset + res.items.length >= res.total;
     const tbody = $("events-tbody");
     if (res.items.length === 0) {
       tbody.innerHTML = `<tr><td colspan="10" class="muted">No intrusion events match the current filter.</td></tr>`;
@@ -492,6 +532,35 @@ async function refreshMetrics() {
       <div class="kpi"><span class="kpi-label">Process RAM</span><span class="kpi-value mono">${m.memory_rss_mb.toFixed(0)} MB</span></div>
       <div class="kpi"><span class="kpi-label">GPU / MPS Mem</span><span class="kpi-value mono">${m.gpu_memory_mb != null ? `${m.gpu_memory_mb.toFixed(0)} MB` : "N/A"}</span></div>
     `;
+    const camTable = $("metrics-cam-table");
+    if (m.cameras && m.cameras.length > 0) {
+      camTable.innerHTML = `
+        <table class="data-table">
+          <thead>
+            <tr><th>Camera</th><th>Resolution</th><th>Source FPS</th><th>Infer FPS</th><th>Latency</th><th>Tracks</th><th>Intrusions</th><th>Frames</th></tr>
+          </thead>
+          <tbody>
+            ${m.cameras
+              .map(
+                (c) => `
+              <tr>
+                <td class="mono">${escapeHtml(c.camera_id)}</td>
+                <td class="mono">${c.frame_width}x${c.frame_height}</td>
+                <td class="mono">${Number(c.source_fps || 0).toFixed(1)}</td>
+                <td class="mono">${Number(c.inference_fps || 0).toFixed(1)}</td>
+                <td class="mono">${Number(c.latency_ms || 0).toFixed(1)} ms</td>
+                <td class="mono">${c.active_tracks}</td>
+                <td class="mono">${c.active_intrusions}</td>
+                <td class="mono">${c.frames_processed}</td>
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      `;
+    } else {
+      camTable.innerHTML = "";
+    }
   } catch (err) {
     showToast(`Metrics error: ${err.message}`, "error");
   }
@@ -517,6 +586,7 @@ function renderCamerasTable() {
           <td class="mono">${Number(rt.latency_ms || 0).toFixed(0)} ms</td>
           <td class="mono">${c.total_events || 0}</td>
           <td class="section-controls">
+            <button class="btn btn-xs btn-secondary" data-edit-cam="${escapeHtml(c.id)}">Edit</button>
             <button class="btn btn-xs btn-secondary" data-toggle-cam="${escapeHtml(c.id)}">${c.enabled ? "Disable" : "Enable"}</button>
             <button class="btn btn-xs btn-secondary" data-probe-cam="${escapeHtml(c.id)}">Probe</button>
             <button class="btn btn-xs btn-danger" data-del-cam="${escapeHtml(c.id)}">Delete</button>
@@ -525,6 +595,14 @@ function renderCamerasTable() {
       `;
     })
     .join("");
+
+  tbody.querySelectorAll("[data-edit-cam]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cam = state.cameras.find((x) => x.id === btn.dataset.editCam);
+      if (!cam) return;
+      openCameraModal(cam);
+    });
+  });
 
   tbody.querySelectorAll("[data-toggle-cam]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -603,6 +681,20 @@ function connectWebSocket() {
   };
 }
 
+function openCameraModal(existingCam = null) {
+  state.editingCameraId = existingCam ? existingCam.id : null;
+  $("probe-result").textContent = "";
+  $("modal-camera-title").textContent = existingCam ? `Edit Camera: ${existingCam.id}` : "Register RTSP Camera";
+  $("btn-save-camera").textContent = existingCam ? "Save Changes" : "Register Camera";
+  $("cam-id").value = existingCam ? existingCam.id : "";
+  $("cam-id").disabled = Boolean(existingCam);
+  $("cam-name").value = existingCam ? existingCam.name : "";
+  $("cam-url").value = existingCam ? existingCam.rtsp_url : "";
+  $("cam-conf").value = existingCam ? existingCam.confidence_threshold : 0.42;
+  $("cam-fps").value = existingCam ? existingCam.target_fps : 15;
+  $("modal-camera").classList.remove("hidden");
+}
+
 function initBindings() {
   document.querySelectorAll(".tab").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
@@ -647,10 +739,7 @@ function initBindings() {
     btn.addEventListener("click", () => $(btn.dataset.close).classList.add("hidden"));
   });
 
-  $("btn-add-cam").addEventListener("click", () => {
-    $("probe-result").textContent = "";
-    $("modal-camera").classList.remove("hidden");
-  });
+  $("btn-add-cam").addEventListener("click", () => openCameraModal(null));
 
   $("btn-probe-url").addEventListener("click", async () => {
     const url = $("cam-url").value.trim();
@@ -669,17 +758,27 @@ function initBindings() {
   $("form-add-camera").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
-      await api.createCamera({
-        id: $("cam-id").value.trim(),
-        name: $("cam-name").value.trim(),
-        rtsp_url: $("cam-url").value.trim(),
-        confidence_threshold: Number($("cam-conf").value),
-        target_fps: Number($("cam-fps").value),
-        enabled: true,
-        rois: [],
-      });
+      if (state.editingCameraId) {
+        await api.updateCamera(state.editingCameraId, {
+          name: $("cam-name").value.trim(),
+          rtsp_url: $("cam-url").value.trim(),
+          confidence_threshold: Number($("cam-conf").value),
+          target_fps: Number($("cam-fps").value),
+        });
+        showToast(`Updated ${state.editingCameraId}`, "success");
+      } else {
+        await api.createCamera({
+          id: $("cam-id").value.trim(),
+          name: $("cam-name").value.trim(),
+          rtsp_url: $("cam-url").value.trim(),
+          confidence_threshold: Number($("cam-conf").value),
+          target_fps: Number($("cam-fps").value),
+          enabled: true,
+          rois: [],
+        });
+        showToast("Camera registered", "success");
+      }
       $("modal-camera").classList.add("hidden");
-      showToast("Camera registered", "success");
       await loadCameras();
     } catch (err) {
       showToast(err.message, "error");
@@ -693,6 +792,10 @@ function initBindings() {
 
   $("roi-camera-select").addEventListener("change", loadSelectedCameraIntoRoiEditor);
   $("btn-roi-refresh").addEventListener("click", loadSelectedCameraIntoRoiEditor);
+  $("btn-roi-new").addEventListener("click", startNewRoiDraft);
+  $("roi-coord-mode").addEventListener("change", (e) => {
+    roiEditor.setCoordMode(e.target.value);
+  });
 
   $("btn-mode-poly").addEventListener("click", () => {
     roiEditor.setMode("polygon");
@@ -733,14 +836,15 @@ function initBindings() {
       const zone = {
         id: $("roi-id").value.trim(),
         name: $("roi-name").value.trim(),
-        shape: roiEditor.mode === "rectangle" && points.length === 2 ? "rectangle" : "polygon",
-        coord_mode: "normalized",
+        shape: roiEditor.mode === "rectangle" ? "rectangle" : "polygon",
+        coord_mode: $("roi-coord-mode").value,
         points,
         allowed_classes: classes.length ? classes : ["person"],
         anchor_strategy: $("roi-anchor").value,
         dwell_seconds: Number($("roi-dwell").value),
         min_overlap_ratio: Number($("roi-overlap").value),
         enter_debounce_frames: Number($("roi-debounce").value),
+        exit_grace_seconds: Number($("roi-exit-grace").value),
         enabled: true,
       };
       const idx = state.roiDraftZones.findIndex((r) => r.id === zone.id);
@@ -770,9 +874,20 @@ function initBindings() {
 
   // Events tab
   ["flt-camera", "flt-type", "flt-category", "flt-class"].forEach((id) => {
-    $(id).addEventListener("change", refreshEvents);
+    $(id).addEventListener("change", () => refreshEvents(true));
   });
-  $("btn-events-refresh").addEventListener("click", refreshEvents);
+  $("flt-roi").addEventListener("change", () => refreshEvents(true));
+  $("btn-events-refresh").addEventListener("click", () => refreshEvents(false));
+  $("btn-events-prev").addEventListener("click", () => {
+    state.eventsOffset = Math.max(0, state.eventsOffset - state.eventsLimit);
+    refreshEvents(false);
+  });
+  $("btn-events-next").addEventListener("click", () => {
+    if (state.eventsOffset + state.eventsLimit < state.eventsTotal) {
+      state.eventsOffset += state.eventsLimit;
+      refreshEvents(false);
+    }
+  });
   $("btn-events-clear").addEventListener("click", async () => {
     await api.clearEvents();
     showToast("Cleared event history", "success");

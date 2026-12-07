@@ -20,3 +20,8 @@ Phát hiện chính xác đối tượng **người** và **xe cộ** từ các 
 ## Kế hoạch kiểm thử
 - Test `SharedYoloDetector` trên các ảnh/frame thật từ tập video mẫu xác nhận trả về `person` (kể cả người nằm ở `factory3`) và `car/truck/motorcycle` ở `Road_2`.
 - Test `ByteTrackTracker` độc lập theo 2 camera giả lập xác nhận `track_id` ổn định qua nhiều frame và khi mất detect 2–5 frame liên tiếp không bị đổi ID.
+
+## Tham chiếu triển khai & Kiểm chứng
+- Modules: [`src/intrusion/ai/detector.py`](../src/intrusion/ai/detector.py), [`src/intrusion/ai/tracker.py`](../src/intrusion/ai/tracker.py).
+- Tối ưu thực tế: Downscale đầu vào vượt quá `max_input_width=960` bằng `cv2.resize(..., INTER_LINEAR)` trước khi nạp YOLO11, giúp tốc độ trên `1920x1080` tăng từ ~20 FPS lên **43–45 FPS** và giảm độ trễ trung bình 5 luồng xuống ~24 ms/lần suy luận đơn lẻ.
+- Tests: `test_bytetrack_isolation_and_empty_frame_handling` và `test_shared_yolo_detector_on_sample_videos` trong [`tests/test_streaming_and_ai.py`](../tests/test_streaming_and_ai.py).

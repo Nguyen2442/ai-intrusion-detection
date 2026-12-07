@@ -35,3 +35,8 @@ Với mỗi `(roi_id, track_id)` đang theo dõi, duy trì một `TrackZoneState
 
 ## Kế hoạch kiểm thử
 - Viết bộ test tổng hợp (~12 kịch bản): đi vào bình thường (`ENTER` 1 lần), đứng yên 10s (`ENTER` + đúng 1 `DWELL`), đi ra (`EXIT` kèm `dwell_seconds`), nhấp nháy 1–2 frame (bị lọc), mất detect 0.8s (không bắn `EXIT`/`ENTER` giả), tái xâm nhập trong cooldown, và đổi `track_id` tại cùng vị trí (kế thừa state không spam).
+
+## Tham chiếu triển khai & Kiểm chứng
+- Modules: [`src/intrusion/engine/state_machine.py`](../src/intrusion/engine/state_machine.py).
+- Chi tiết cài đặt: Tách riêng mốc `exit_started_at` khi chuyển vào `PENDING_EXIT` (tránh tính nhầm khoảng trễ giữa các frame) và lọc các box confidence thấp chưa từng xác nhận trong FSM trước khi vào state machine (`confidence_threshold=0.42`).
+- Tests: 6 kịch bản unit test trong [`tests/test_state_machine.py`](../tests/test_state_machine.py) + kiểm thử thực tế qua `test_e2e_factory1_triggers_real_intrusion_events_and_captures`.

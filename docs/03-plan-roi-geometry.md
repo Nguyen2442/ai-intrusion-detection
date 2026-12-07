@@ -32,3 +32,8 @@ Sử dụng thư viện **Shapely** (`Polygon`, `Point`, `box`, `prepare`) với
 
 ## Kế hoạch kiểm thử
 - Test bằng Pytest với hàng loạt ca biên: rectangle 2-point & 4-point, polygon lồi & lõm, quy đổi normalized <-> pixel, đối tượng rung quanh đường biên 1px..10px không bị nhấp nháy, đối tượng nằm ngang cắt mép RoI.
+
+## Tham chiếu triển khai & Kiểm chứng
+- Modules: [`src/intrusion/geometry/roi.py`](../src/intrusion/geometry/roi.py), [`src/intrusion/domain/models.py`](../src/intrusion/domain/models.py).
+- Điểm kỹ thuật: Dùng `shapely.prepared.prep` + `covers(Point(...))` (xử lý chính xác điểm nằm đúng trên biên) và trục bounding-box pre-check trước khi dựng `shapely.box(...)`.
+- Tests: Toàn bộ 6 unit tests trong [`tests/test_roi_geometry.py`](../tests/test_roi_geometry.py).

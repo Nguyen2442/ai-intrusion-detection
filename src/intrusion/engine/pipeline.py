@@ -17,7 +17,7 @@ from intrusion.domain import (
     RoiConfig,
     mask_rtsp_url,
 )
-from intrusion.engine.annotator import draw_annotations
+from intrusion.engine.annotator import draw_annotations, stamp_event_snapshot
 from intrusion.engine.state_machine import IntrusionStateEngine
 from intrusion.events import EventBus
 from intrusion.streaming import RtspFrameGrabber
@@ -53,7 +53,11 @@ class CameraWorker:
         self.event_bus = event_bus
         self.mjpeg_quality = mjpeg_quality
 
-        self._grabber = RtspFrameGrabber(config.id, config.rtsp_url)
+        self._grabber = RtspFrameGrabber(
+            config.id,
+            config.rtsp_url,
+            max_retrieve_fps=max(config.target_fps * 1.25, 12.0),
+        )
         self._tracker = ByteTrackTracker(
             track_high_thresh=max(0.25, config.confidence_threshold),
             track_low_thresh=0.12,
@@ -106,10 +110,16 @@ class CameraWorker:
         url_changed = new_config.rtsp_url != self.config.rtsp_url
         self.config = new_config
         self._fsm.update_camera_meta(new_config.name, new_config.rois)
+        self._tracker._args.track_high_thresh = max(0.25, new_config.confidence_threshold)
+        self._tracker._args.new_track_thresh = max(0.30, new_config.confidence_threshold)
         if url_changed:
             was_running = self._thread is not None and self._thread.is_alive()
             self.stop()
-            self._grabber = RtspFrameGrabber(new_config.id, new_config.rtsp_url)
+            self._grabber = RtspFrameGrabber(
+                new_config.id,
+                new_config.rtsp_url,
+                max_retrieve_fps=max(new_config.target_fps * 1.25, 12.0),
+            )
             self._tracker.reset()
             self._fsm.reset()
             if was_running and new_config.enabled:
@@ -215,7 +225,15 @@ class CameraWorker:
                 )
 
                 for ev in events:
-                    self.event_bus.publish_from_thread(ev, snapshot_bgr=annotated)
+                    ev_snap = stamp_event_snapshot(
+                        annotated,
+                        event_type=ev.event_type.value,
+                        object_class=ev.object_class,
+                        track_id=ev.track_id,
+                        bbox_xyxy=ev.bbox,
+                        dwell_seconds=ev.dwell_seconds,
+                    )
+                    self.event_bus.publish_from_thread(ev, snapshot_bgr=ev_snap)
 
                 viewer_active = (time.monotonic() - self._last_viewer_at) < 4.0
                 jpeg_bytes = _encode_jpeg(annotated, self.mjpeg_quality) if viewer_active else b""

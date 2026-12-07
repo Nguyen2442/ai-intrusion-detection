@@ -1,4 +1,4 @@
-/** Interactive HTML5 Canvas RoI editor supporting Polygon click-drawing & Rectangle drag. */
+/** Interactive HTML5 Canvas RoI editor supporting Polygon & Rectangle in normalized or pixel modes. */
 
 export class RoiCanvasEditor {
   constructor(canvas, onDraftPointsChange) {
@@ -10,6 +10,9 @@ export class RoiCanvasEditor {
     this.rois = [];
     this.selectedRoiId = null;
     this.mode = "polygon"; // "polygon" | "rectangle"
+    this.coordMode = "normalized"; // "normalized" | "pixel"
+    this.nativeWidth = 960;
+    this.nativeHeight = 540;
     this.draftPoints = [];
     this.dragStart = null;
     this.hoverPt = null;
@@ -25,6 +28,18 @@ export class RoiCanvasEditor {
     this.draftPoints = [];
     this.dragStart = null;
     this.render();
+  }
+
+  setCoordMode(coordMode) {
+    this.coordMode = coordMode === "pixel" ? "pixel" : "normalized";
+    this.render();
+  }
+
+  setNativeSize(width, height) {
+    if (width > 0 && height > 0) {
+      this.nativeWidth = width;
+      this.nativeHeight = height;
+    }
   }
 
   setRois(rois, selectedRoiId = null) {
@@ -52,6 +67,10 @@ export class RoiCanvasEditor {
         this.bgImage = img;
         this.canvas.width = img.naturalWidth || 960;
         this.canvas.height = img.naturalHeight || 540;
+        if (!this.nativeWidth || this.nativeWidth === 960) {
+          this.nativeWidth = this.canvas.width;
+          this.nativeHeight = this.canvas.height;
+        }
         this.render();
         resolve(true);
       };
@@ -64,16 +83,31 @@ export class RoiCanvasEditor {
     });
   }
 
-  _toNorm(evt) {
+  _toCanvasPx(pt, coordMode) {
+    const [x, y] = pt;
+    if (coordMode === "pixel") {
+      const refW = this.nativeWidth || this.canvas.width;
+      const refH = this.nativeHeight || this.canvas.height;
+      return [(x / refW) * this.canvas.width, (y / refH) * this.canvas.height];
+    }
+    return [x * this.canvas.width, y * this.canvas.height];
+  }
+
+  _eventToPoint(evt) {
     const rect = this.canvas.getBoundingClientRect();
-    const x = Math.max(0, Math.min(1, (evt.clientX - rect.left) / rect.width));
-    const y = Math.max(0, Math.min(1, (evt.clientY - rect.top) / rect.height));
-    return [Number(x.toFixed(4)), Number(y.toFixed(4))];
+    const nx = Math.max(0, Math.min(1, (evt.clientX - rect.left) / rect.width));
+    const ny = Math.max(0, Math.min(1, (evt.clientY - rect.top) / rect.height));
+    if (this.coordMode === "pixel") {
+      const refW = this.nativeWidth || this.canvas.width;
+      const refH = this.nativeHeight || this.canvas.height;
+      return [Math.round(nx * refW), Math.round(ny * refH)];
+    }
+    return [Number(nx.toFixed(4)), Number(ny.toFixed(4))];
   }
 
   _bindEvents() {
     this.canvas.addEventListener("mousemove", (evt) => {
-      const pt = this._toNorm(evt);
+      const pt = this._eventToPoint(evt);
       this.hoverPt = pt;
       if (this.mode === "rectangle" && this.dragStart) {
         const [x0, y0] = this.dragStart;
@@ -94,7 +128,7 @@ export class RoiCanvasEditor {
     });
 
     this.canvas.addEventListener("mousedown", (evt) => {
-      const pt = this._toNorm(evt);
+      const pt = this._eventToPoint(evt);
       if (this.mode === "rectangle") {
         this.dragStart = pt;
         this.draftPoints = [pt, pt];
@@ -142,12 +176,12 @@ export class RoiCanvasEditor {
     // Existing saved RoIs
     for (const roi of this.rois) {
       if (!roi.points || roi.points.length < 3) continue;
+      const mode = roi.coord_mode || "normalized";
       const isSelected = roi.id === this.selectedRoiId;
       ctx.save();
       ctx.beginPath();
-      roi.points.forEach(([nx, ny], idx) => {
-        const px = nx * w;
-        const py = ny * h;
+      roi.points.forEach((pt, idx) => {
+        const [px, py] = this._toCanvasPx(pt, mode);
         if (idx === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       });
@@ -158,10 +192,10 @@ export class RoiCanvasEditor {
       ctx.fill();
       ctx.stroke();
 
-      const [lx, ly] = roi.points[0];
+      const [lx, ly] = this._toCanvasPx(roi.points[0], mode);
       ctx.fillStyle = isSelected ? "#93c5fd" : "#86efac";
       ctx.font = "bold 14px sans-serif";
-      ctx.fillText(roi.name || roi.id, lx * w + 6, Math.max(18, ly * h - 6));
+      ctx.fillText(roi.name || roi.id, lx + 6, Math.max(18, ly - 6));
       ctx.restore();
     }
 
@@ -169,14 +203,14 @@ export class RoiCanvasEditor {
     if (this.draftPoints.length > 0) {
       ctx.save();
       ctx.beginPath();
-      this.draftPoints.forEach(([nx, ny], idx) => {
-        const px = nx * w;
-        const py = ny * h;
+      this.draftPoints.forEach((pt, idx) => {
+        const [px, py] = this._toCanvasPx(pt, this.coordMode);
         if (idx === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       });
       if (this.mode === "polygon" && this.hoverPt && !this.dragStart) {
-        ctx.lineTo(this.hoverPt[0] * w, this.hoverPt[1] * h);
+        const [hx, hy] = this._toCanvasPx(this.hoverPt, this.coordMode);
+        ctx.lineTo(hx, hy);
       }
       if (this.draftPoints.length >= 3) {
         ctx.closePath();
@@ -187,9 +221,10 @@ export class RoiCanvasEditor {
       ctx.lineWidth = 2.5;
       ctx.stroke();
 
-      for (const [nx, ny] of this.draftPoints) {
+      for (const pt of this.draftPoints) {
+        const [px, py] = this._toCanvasPx(pt, this.coordMode);
         ctx.beginPath();
-        ctx.arc(nx * w, ny * h, 5, 0, Math.PI * 2);
+        ctx.arc(px, py, 5, 0, Math.PI * 2);
         ctx.fillStyle = "#fbbf24";
         ctx.fill();
       }

@@ -116,7 +116,34 @@ def test_camera_crud_roi_update_and_validation(client: TestClient) -> None:
     assert exported.status_code == 200
     assert len(exported.json()["cameras"]) == 1
 
-    # Delete camera
+    # Import YAML with pixel-coordinate RoI
+    yaml_cfg = """
+cameras:
+  - id: cam_yaml_1
+    name: YAML Pixel Camera
+    rtsp_url: rtsp://127.0.0.1:8554/cctv3
+    confidence_threshold: 0.42
+    rois:
+      - id: px_zone
+        name: Pixel Rectangle
+        shape: rectangle
+        coord_mode: pixel
+        points: [[100, 120], [500, 480]]
+        allowed_classes: [person]
+"""
+    imp = client.post(
+        "/api/v1/config/import",
+        content=yaml_cfg,
+        headers={"Content-Type": "text/plain"},
+    )
+    assert imp.status_code == 200
+    imported_cams = imp.json()
+    assert imported_cams[0]["id"] == "cam_yaml_1"
+    assert imported_cams[0]["rois"][0]["coord_mode"] == "pixel"
+    assert len(imported_cams[0]["rois"][0]["points"]) == 4
+
+    # Delete cameras
+    assert client.delete("/api/v1/cameras/cam_yaml_1").status_code == 204
     deleted = client.delete("/api/v1/cameras/cam_gate_1")
     assert deleted.status_code == 204
     assert client.get("/api/v1/cameras/cam_gate_1").status_code == 404

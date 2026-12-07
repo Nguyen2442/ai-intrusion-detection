@@ -35,3 +35,8 @@ Lưu trữ bền vững sự kiện theo từng camera, chụp ảnh bằng ch�
 ## Kế hoạch kiểm thử
 - Test `CameraRepository` & `EventRepository`: insert, filter đa điều kiện (`camera_id`, `event_type`, `object_class`, `roi_id`, `from`, `to`, `limit/offset`), thống kê theo camera.
 - Test WebSocket & SSE endpoint nhận sự kiện thực tế ngay khi publish vào `EventBus`.
+
+## Tham chiếu triển khai & Kiểm chứng
+- Modules: [`src/intrusion/storage/database.py`](../src/intrusion/storage/database.py), [`src/intrusion/storage/repositories.py`](../src/intrusion/storage/repositories.py), [`src/intrusion/storage/captures.py`](../src/intrusion/storage/captures.py), [`src/intrusion/events/bus.py`](../src/intrusion/events/bus.py), [`src/intrusion/api/ws.py`](../src/intrusion/api/ws.py), [`src/intrusion/api/routes_events.py`](../src/intrusion/api/routes_events.py).
+- Ảnh chụp bằng chứng: Mỗi sự kiện lưu ảnh JPEG riêng qua `stamp_event_snapshot`, vẽ nổi bật bbox cuối cùng ngay cả khi đối tượng vừa rời khung hình ở sự kiện `EXIT`.
+- Tests: [`tests/test_storage_repositories.py`](../tests/test_storage_repositories.py) và [`tests/test_realtime_ws_sse.py`](../tests/test_realtime_ws_sse.py).

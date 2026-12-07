@@ -24,3 +24,8 @@
 
 ## Kế hoạch kiểm thử
 - Unit/Integration test khởi động MediaMTX + FFmpeg loop với 1 video mẫu (VD: `factory1.mp4`), xác nhận `RtspFrameGrabber` nhận được frame đúng kích thước trong < 3s, `frame_number` tăng đều, và stop sạch không để lại process zombie.
+
+## Tham chiếu triển khai & Kiểm chứng
+- Modules: [`src/intrusion/streaming/rtsp_simulator.py`](../src/intrusion/streaming/rtsp_simulator.py), [`src/intrusion/streaming/frame_grabber.py`](../src/intrusion/streaming/frame_grabber.py), [`configs/mediamtx.yml`](../configs/mediamtx.yml), [`scripts/run_rtsp_sim.py`](../scripts/run_rtsp_sim.py).
+- Tối ưu bổ sung: `RtspFrameGrabber` hỗ trợ `max_retrieve_fps` (gọi `cap.grab()` liên tục để xả TCP buffer và chỉ `cap.retrieve()` khi cần chuyển YUV$\rightarrow$BGR), đồng thời cô lập `OPENCV_FFMPEG_CAPTURE_OPTIONS` riêng cho RTSP URL.
+- Tests: `test_rtsp_simulator_and_frame_grabber_live_loop` trong [`tests/test_streaming_and_ai.py`](../tests/test_streaming_and_ai.py).

@@ -92,7 +92,7 @@ def test_rtsp_simulator_and_frame_grabber_live_loop() -> None:
         assert probe is not None and probe.reachable is True
         assert probe.width == 1920 and probe.height == 1080
 
-        grabber = RtspFrameGrabber("test_factory1", rtsp_url)
+        grabber = RtspFrameGrabber("test_factory1", rtsp_url, max_retrieve_fps=12.0)
         grabber.start()
         f1 = grabber.get_latest(last_seq=0, timeout=6.0)
         assert f1 is not None and f1.width == 1920 and f1.height == 1080
@@ -102,3 +102,21 @@ def test_rtsp_simulator_and_frame_grabber_live_loop() -> None:
         if grabber is not None:
             grabber.stop()
         sim.stop_all()
+
+
+def test_stamp_event_snapshot_highlights_exit() -> None:
+    import numpy as np
+
+    from intrusion.engine.annotator import stamp_event_snapshot
+
+    blank = np.zeros((360, 640, 3), dtype=np.uint8)
+    stamped = stamp_event_snapshot(
+        blank,
+        event_type="EXIT",
+        object_class="person",
+        track_id=7,
+        bbox_xyxy=(100.0, 120.0, 180.0, 280.0),
+        dwell_seconds=4.2,
+    )
+    assert stamped.shape == blank.shape
+    assert int(stamped.sum()) > 0

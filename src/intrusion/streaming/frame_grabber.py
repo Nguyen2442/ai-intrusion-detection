@@ -107,10 +107,11 @@ def probe_stream(source: str, timeout_sec: float = 5.0) -> ProbeResult:
 class RtspFrameGrabber:
     """Continuously drains an RTSP/video stream and retains only the freshest frame."""
 
-    def __init__(self, camera_id: str, source: str) -> None:
+    def __init__(self, camera_id: str, source: str, *, max_retrieve_fps: float = 0.0) -> None:
         self.camera_id = camera_id
         self.source = source
         self._is_rtsp = _is_rtsp_source(source)
+        self._min_retrieve_interval = (1.0 / max_retrieve_fps) if (self._is_rtsp and max_retrieve_fps > 0) else 0.0
 
         self._lock = threading.Lock()
         self._frame_ready = threading.Event()
@@ -183,9 +184,24 @@ class RtspFrameGrabber:
             consecutive_failures = 0
             frame_interval = 1.0 / self.source_fps if not self._is_rtsp else 0.0
             next_file_tick = time.monotonic()
+            last_retrieve_mono = 0.0
 
             while not self._stop_event.is_set():
-                ok, frame = cap.read()
+                if self._is_rtsp and self._min_retrieve_interval > 0.0:
+                    grabbed_ok = cap.grab()
+                    if grabbed_ok:
+                        now_mono = time.monotonic()
+                        if self._latest is not None and (now_mono - last_retrieve_mono) < self._min_retrieve_interval:
+                            consecutive_failures = 0
+                            continue
+                        ok, frame = cap.retrieve()
+                        if ok and frame is not None:
+                            last_retrieve_mono = now_mono
+                    else:
+                        ok, frame = False, None
+                else:
+                    ok, frame = cap.read()
+
                 if not ok or frame is None:
                     if not self._is_rtsp:
                         # Loop local file cleanly in offline/file mode

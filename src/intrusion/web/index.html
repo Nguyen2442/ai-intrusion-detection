@@ -124,7 +124,10 @@
           <aside class="roi-sidebar">
             <div class="panel-header">
               <h3>Configured Zones</h3>
-              <button class="btn btn-xs btn-primary" id="btn-roi-save-all">Save to Camera</button>
+              <div class="section-controls">
+                <button class="btn btn-xs btn-secondary" id="btn-roi-new">+ New Zone</button>
+                <button class="btn btn-xs btn-primary" id="btn-roi-save-all">Save to Camera</button>
+              </div>
             </div>
             <div class="roi-list" id="roi-list"></div>
 
@@ -136,6 +139,13 @@
               </div>
               <div class="form-row two">
                 <label>
+                  Coord Mode
+                  <select id="roi-coord-mode">
+                    <option value="normalized">normalized [0..1]</option>
+                    <option value="pixel">pixel [0..W, H]</option>
+                  </select>
+                </label>
+                <label>
                   Anchor Rule
                   <select id="roi-anchor">
                     <option value="hybrid">hybrid (foot + overlap)</option>
@@ -144,11 +154,14 @@
                     <option value="bbox_overlap">bbox_overlap</option>
                   </select>
                 </label>
-                <label>Dwell (s) <input type="number" id="roi-dwell" step="0.5" min="0.5" value="3.0" /></label>
               </div>
               <div class="form-row two">
+                <label>Dwell (s) <input type="number" id="roi-dwell" step="0.5" min="0.5" value="3.0" /></label>
                 <label>Min Overlap <input type="number" id="roi-overlap" step="0.05" min="0.05" max="1.0" value="0.25" /></label>
+              </div>
+              <div class="form-row two">
                 <label>Debounce Frames <input type="number" id="roi-debounce" step="1" min="1" max="30" value="3" /></label>
+                <label>Exit Grace (s) <input type="number" id="roi-exit-grace" step="0.5" min="0.0" max="30.0" value="1.5" /></label>
               </div>
               <div class="form-group">
                 <span class="field-label">Target Classes</span>
@@ -162,7 +175,7 @@
                 </div>
               </div>
               <label>
-                Coordinates JSON (normalized [0..1])
+                Coordinates JSON
                 <textarea id="roi-points-json" rows="4" class="mono">[]</textarea>
               </label>
               <div class="form-actions">
@@ -198,10 +211,14 @@
               <option value="bus">bus</option>
               <option value="bicycle">bicycle</option>
             </select>
+            <input type="text" id="flt-roi" class="input-compact" placeholder="Filter RoI ID..." />
             <button class="btn btn-xs btn-primary" id="btn-events-refresh">Refresh</button>
           </div>
           <div class="section-controls">
             <span class="muted" id="events-total">0 events</span>
+            <button class="btn btn-xs btn-secondary" id="btn-events-prev">Prev</button>
+            <span class="muted small mono" id="events-page-info">1</span>
+            <button class="btn btn-xs btn-secondary" id="btn-events-next">Next</button>
             <button class="btn btn-xs btn-danger" id="btn-events-clear">Clear History</button>
           </div>
         </div>
@@ -247,6 +264,7 @@
               <button class="btn btn-xs btn-secondary" id="btn-metrics-refresh">Refresh</button>
             </div>
             <div class="metrics-grid" id="metrics-summary"></div>
+            <div class="table-wrap mt-12" id="metrics-cam-table"></div>
           </div>
         </div>
 
@@ -280,11 +298,11 @@
       </section>
     </main>
 
-    <!-- MODAL: ADD CAMERA -->
+    <!-- MODAL: ADD / EDIT CAMERA -->
     <div class="modal-backdrop hidden" id="modal-camera">
       <div class="modal">
         <div class="modal-header">
-          <h3>Register RTSP Camera</h3>
+          <h3 id="modal-camera-title">Register RTSP Camera</h3>
           <button class="btn btn-xs btn-ghost" data-close="modal-camera">✕</button>
         </div>
         <form id="form-add-camera" class="modal-body">
@@ -306,7 +324,7 @@
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-ghost" data-close="modal-camera">Cancel</button>
-            <button type="submit" class="btn btn-primary">Register Camera</button>
+            <button type="submit" class="btn btn-primary" id="btn-save-camera">Register Camera</button>
           </div>
         </form>
       </div>

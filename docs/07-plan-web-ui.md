@@ -27,3 +27,8 @@ Phục vụ trực tiếp từ FastAPI tại `/` (`src/intrusion/web/`), không 
 
 ## Kế hoạch kiểm thử
 - Chạy live server + RTSP simulator trên 5 video giám sát mẫu, mở trình duyệt thật (qua Browser subagent) kiểm tra hiển thị luồng live, vẽ thêm/sửa RoI trên canvas, xác nhận sự kiện đẩy real-time qua WebSocket, tra cứu bảng sự kiện và mở ảnh capture.
+
+## Tham chiếu triển khai & Kiểm chứng
+- Modules: [`src/intrusion/web/index.html`](../src/intrusion/web/index.html), [`src/intrusion/web/static/styles.css`](../src/intrusion/web/static/styles.css), [`src/intrusion/web/static/api.js`](../src/intrusion/web/static/api.js), [`src/intrusion/web/static/roi-editor.js`](../src/intrusion/web/static/roi-editor.js), [`src/intrusion/web/static/app.js`](../src/intrusion/web/static/app.js).
+- Tính năng UI hoàn thiện: Live Monitor (tự động chuyển MJPEG $\le 3$ camera hoặc Zoom Focus / Adaptive Snapshot khi $\ge 4$ camera để tránh nghẽn giới hạn 6 kết nối HTTP/1.1), RoI Canvas Editor hỗ trợ cả `normalized` và `pixel` + nút `+ New Zone`, Event History có lọc `RoI ID` + phân trang `Prev/Next`, modal Edit Camera và bảng hiệu năng chi tiết từng camera.
+- Kiểm tra: `node --check` cho toàn bộ JS modules, kiểm thử route UI `/` & `/static/*` trong `test_api_cameras_events.py`, và kiểm thử luồng live 5 camera với WebSocket/MJPEG/Capture.
