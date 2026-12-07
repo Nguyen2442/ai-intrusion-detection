@@ -109,7 +109,29 @@ def test_video_upload_validation_rtsp_publish_and_cleanup(tmp_path: Path) -> Non
         assert delete.status_code == 204
         assert client.get("/api/v1/videos").json()["items"] == []
 
-        # 6. Verify upload modal tooltips are served in English and step allows 0.42
+        # 6. Upload two additional videos back-to-back -> both appear as distinct cameras
+        src_b = tmp_path / "aisle_b.mp4"
+        src_c = tmp_path / "yard_c.mp4"
+        _make_sample_mp4(src_b, frames=15)
+        _make_sample_mp4(src_c, frames=15)
+        for clip in (src_b, src_c):
+            with clip.open("rb") as fh:
+                r = client.post(
+                    "/api/v1/videos/upload",
+                    files={"file": (clip.name, fh, "video/mp4")},
+                    data={"auto_stream": "true", "auto_register_camera": "true"},
+                )
+                assert r.status_code == 201, r.text
+
+        cams = client.get("/api/v1/cameras").json()
+        cam_ids = {c["id"] for c in cams}
+        assert {"cam_Gate_Camera_1", "cam_aisle_b", "cam_yard_c"}.issubset(cam_ids)
+
+        # Clean up extra uploaded videos
+        for name in ("aisle_b", "yard_c"):
+            assert client.delete(f"/api/v1/videos/{name}").status_code == 204
+
+        # 7. Verify upload modal tooltips are served in English and step allows 0.42
         html = client.get("/").text
         assert "upload-conf" in html and "data-tip=" in html
         assert 'id="upload-conf" step="0.01"' in html

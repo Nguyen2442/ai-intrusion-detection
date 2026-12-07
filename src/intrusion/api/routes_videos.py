@@ -202,6 +202,7 @@ async def upload_video(
     camera_view = None
     if auto_register_camera:
         cam_id = f"cam_{final_stem}"[:64]
+        existing_cam = await container.camera_repo.get(cam_id)
         cam_payload = CameraCreate(
             id=cam_id,
             name=(camera_name or final_stem.replace("_", " ").title())[:120],
@@ -209,7 +210,7 @@ async def upload_video(
             enabled=True,
             confidence_threshold=max(0.05, min(0.95, confidence_threshold)),
             target_fps=max(1.0, min(60.0, target_fps)),
-            rois=[],
+            rois=existing_cam.rois if existing_cam is not None else [],
         )
         cam = await container.camera_repo.upsert(cam_payload)
         container.pipeline.sync_camera(cam, auto_start=container.settings.auto_start_workers)

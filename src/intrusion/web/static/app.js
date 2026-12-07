@@ -162,6 +162,9 @@ function mountCameraFeeds() {
 function renderCameraGrid() {
   const grid = $("camera-grid");
   const empty = $("live-empty");
+  if (state.focusedCameraId && !state.cameras.some((c) => c.id === state.focusedCameraId)) {
+    state.focusedCameraId = null;
+  }
   const visible = state.focusedCameraId
     ? state.cameras.filter((c) => c.id === state.focusedCameraId)
     : state.cameras;
@@ -809,18 +812,34 @@ function wireDropzone(dropzoneEl, fileInputEl, onFiles) {
 
 async function handleBatchVideoUpload(files, opts = {}) {
   const statusEl = $("upload-status");
+  state.focusedCameraId = null;
   let uploadedCount = 0;
-  for (const file of files) {
-    if (statusEl) statusEl.textContent = `Uploading ${file.name} (${uploadedCount + 1}/${files.length})...`;
-    const res = await api.uploadVideo(file, {
-      ...opts,
-      camera_name: files.length === 1 ? opts.camera_name : undefined,
-    });
-    uploadedCount += 1;
-    showToast(`Uploaded "${res.video.filename}" -> ${res.video.rtsp_url}`, "success");
+  const errors = [];
+
+  for (let i = 0; i < files.length; i += 1) {
+    const file = files[i];
+    if (statusEl) statusEl.textContent = `Uploading ${file.name} (${i + 1}/${files.length})...`;
+    try {
+      const res = await api.uploadVideo(file, {
+        ...opts,
+        camera_name: files.length === 1 ? opts.camera_name : undefined,
+      });
+      uploadedCount += 1;
+      showToast(`Uploaded "${res.video.filename}" -> ${res.video.rtsp_url}`, "success");
+      await loadCameras();
+      if (state.activeTab === "cameras") await refreshSimulator();
+    } catch (err) {
+      errors.push(`${file.name}: ${err.message}`);
+      showToast(`Failed ${file.name}: ${err.message}`, "error");
+    }
   }
-  await loadCameras();
-  if (state.activeTab === "cameras") await refreshSimulator();
+
+  if (uploadedCount > 0 && state.activeTab !== "live" && state.activeTab !== "cameras") {
+    switchTab("live");
+  }
+  if (errors.length > 0) {
+    throw new Error(errors.join("; "));
+  }
 }
 
 function initBindings() {
@@ -851,6 +870,7 @@ function initBindings() {
     btn.disabled = true;
     btn.textContent = "Starting...";
     try {
+      state.focusedCameraId = null;
       await api.loadDemoPreset();
       showToast("Demo RTSP streams and cameras started", "success");
       await loadCameras();
@@ -888,9 +908,19 @@ function initBindings() {
   });
 
   wireDropzone($("dropzone-modal"), $("upload-file-input"), (files) => {
-    pendingUploadFiles = files;
+    const seen = new Set(pendingUploadFiles.map((f) => `${f.name}:${f.size}`));
+    for (const f of files) {
+      const key = `${f.name}:${f.size}`;
+      if (!seen.has(key)) {
+        pendingUploadFiles.push(f);
+        seen.add(key);
+      }
+    }
+    const names = pendingUploadFiles.map((f) => f.name).join(", ");
     $("upload-drop-label").textContent =
-      files.length === 1 ? `Selected: ${files[0].name}` : `Selected ${files.length} video files`;
+      pendingUploadFiles.length === 1
+        ? `Selected: ${names}`
+        : `Selected ${pendingUploadFiles.length} files: ${names}`;
   });
 
   $("form-upload-video").addEventListener("submit", async (e) => {
