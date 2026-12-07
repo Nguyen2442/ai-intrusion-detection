@@ -43,3 +43,5 @@ captures/
 # Environment
 .env
 .env.local
+auto.crt
+auto.key

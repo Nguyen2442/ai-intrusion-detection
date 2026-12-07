@@ -226,7 +226,7 @@ class PipelineManager:
 
     def __init__(
         self,
-        detector: SharedYoloDetector,
+        detector: SharedYoloDetector | None,
         event_bus: EventBus,
         *,
         mjpeg_quality: int = 80,
@@ -239,6 +239,8 @@ class PipelineManager:
 
     def sync_camera(self, config: CameraConfig, *, auto_start: bool = True) -> None:
         """Create, update, start, or stop a camera worker according to its config."""
+        if self.detector is None:
+            return
         with self._lock:
             existing = self._workers.get(config.id)
             if existing is None:

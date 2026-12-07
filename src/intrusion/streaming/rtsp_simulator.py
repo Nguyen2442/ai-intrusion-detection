@@ -120,13 +120,16 @@ class RtspSimulatorService:
 
         cmd = [mediamtx_bin]
         if self.mediamtx_config.exists():
-            cmd.append(str(self.mediamtx_config))
+            cmd.append(str(self.mediamtx_config.resolve()))
 
+        mtx_workdir = Path("data/mediamtx").resolve()
+        mtx_workdir.mkdir(parents=True, exist_ok=True)
         env = os.environ.copy()
         env["MTX_RTSPADDRESS"] = f":{self.rtsp_port}"
 
         self._mediamtx_proc = subprocess.Popen(
             cmd,
+            cwd=str(mtx_workdir),
             env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
