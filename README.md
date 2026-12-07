@@ -1,4 +1,4 @@
-# AI Intrusion Detection System (B2 Zone Surveillance)
+# AI Intrusion Detection System
 
 Hệ thống giám sát video AI thời gian thực phát hiện sự kiện xâm nhập khu vực cấm (**RoI — Region of Interest**) cho đối tượng **người** và **xe cộ** qua luồng **RTSP**, tích hợp **YOLO11 + ByteTrack**, máy trạng thái chống trùng lặp (`ENTER` / `DWELL` / `EXIT`), lưu trữ sự kiện + ảnh chụp bằng **SQLite (WAL)**, đẩy cảnh báo thời gian thực qua **WebSocket / SSE / Webhook**, và giao diện web tối giản.
 

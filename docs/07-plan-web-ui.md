@@ -6,7 +6,7 @@ Xây dựng giao diện web nhẹ, trực quan, tối giản nhưng đầy đủ
 ## Kiến trúc UI (Zero-Build FastAPI Static ES Modules)
 Phục vụ trực tiếp từ FastAPI tại `/` (`src/intrusion/web/`), không phụ thuộc Node build step phức tạp:
 1. **Top Header & Status Bar**:
-   - Tên hệ thống, đèn trạng thái kết nối WebSocket (`LIVE`), nút **1-Click `Start b2_zone Demo`** (tự bật MediaMTX + FFmpeg loop 5 video `b2_zone` và nạp preset camera nếu chưa có), nút `+ Register Camera`.
+   - Tên hệ thống (`AI Intrusion Detection`), đèn trạng thái kết nối WebSocket (`LIVE`), nút **1-Click `Start Demo Streams`** (tự bật MediaMTX + FFmpeg loop 5 video mẫu và nạp preset camera nếu chưa có), nút `+ Register Camera`.
    - Badge tổng hợp: Active Cameras, Active Intrusions, Total Events, Inference FPS, CPU/RAM.
 2. **4 Tab Tối giản trong 1 màn hình rõ ràng**:
    - **Live Monitor**:
@@ -26,4 +26,4 @@ Phục vụ trực tiếp từ FastAPI tại `/` (`src/intrusion/web/`), không 
      - Bảng đo lường thời gian thực: Per-camera Inference FPS, Latency (ms), CPU %, Memory (MB), Device (`MPS`/`CUDA`/`CPU`).
 
 ## Kế hoạch kiểm thử
-- Chạy live server + RTSP simulator trên 5 video `Video_BE/b2_zone`, mở trình duyệt thật (qua Browser subagent) kiểm tra hiển thị luồng live, vẽ thêm/sửa RoI trên canvas, xác nhận sự kiện đẩy real-time qua WebSocket, tra cứu bảng sự kiện và mở ảnh capture.
+- Chạy live server + RTSP simulator trên 5 video giám sát mẫu, mở trình duyệt thật (qua Browser subagent) kiểm tra hiển thị luồng live, vẽ thêm/sửa RoI trên canvas, xác nhận sự kiện đẩy real-time qua WebSocket, tra cứu bảng sự kiện và mở ảnh capture.

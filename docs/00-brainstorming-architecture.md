@@ -1,6 +1,6 @@
-# 00. Brainstorming & Kiến trúc Tổng thể — Hệ thống AI Phát hiện Sự kiện Xâm nhập (B2)
+# 00. Brainstorming & Kiến trúc Tổng thể — Hệ thống AI Phát hiện Sự kiện Xâm nhập
 
-## 1. Phân tích bài toán (`debai.txt`) & Bộ dữ liệu thực tế (`Video_BE/b2_zone`)
+## 1. Phân tích bài toán (`debai.txt`) & Bộ dữ liệu video mẫu (`Video_BE/b2_zone`)
 
 ### 1.1. Yêu cầu từ `debai.txt`
 Hệ thống phải giải quyết đầy đủ:
@@ -16,7 +16,7 @@ Hệ thống phải giải quyết đầy đủ:
 10. **Truyền tải thời gian thực (Bonus)**: WebSocket, SSE, và Webhook.
 11. **Đo lường hiệu năng**: Inference FPS, độ trễ xử lý, CPU %, RAM MB, GPU/MPS, VRAM/Unified Memory.
 
-### 1.2. Khảo sát thực nghiệm 5 video trong `Video_BE/b2_zone/`
+### 1.2. Khảo sát thực nghiệm 5 video giám sát mẫu (`Video_BE/b2_zone/`)
 
 Trước khi viết code, toàn bộ 5 video mẫu đã được phân tích thực tế về thông số kỹ thuật và bối cảnh:
 

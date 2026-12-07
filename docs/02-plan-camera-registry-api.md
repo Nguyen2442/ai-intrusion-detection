@@ -15,7 +15,7 @@ Cung cấp REST API chuẩn xác để đăng ký, quản lý địa chỉ RTSP,
 | `PUT` | `/api/v1/cameras/{camera_id}/rois` | Cập nhật riêng danh sách RoI (từ UI editor hoặc tọa độ JSON) và hot-reload |
 | `POST` | `/api/v1/config/import` | Nạp hàng loạt camera + RoI từ JSON/YAML config (`configs/cameras.yaml`) |
 | `GET` | `/api/v1/config/export` | Xuất toàn bộ cấu hình camera + RoI ra JSON |
-| `POST` | `/api/v1/cameras/presets/b2-zone` | Nạp nhanh bộ preset 5 camera `Video_BE/b2_zone` trỏ về local RTSP server |
+| `POST` | `/api/v1/cameras/presets/demo` | Nạp nhanh bộ preset 5 camera mẫu trỏ về local RTSP server |
 
 ## Validation & Bảo mật URL
 - `rtsp_url` phải hợp lệ định dạng `rtsp://...` hoặc `rtsps://...` (khi testing có thể bật tùy chọn `allow_file_sources` cho đường dẫn file `.mp4` trong môi trường unit test).

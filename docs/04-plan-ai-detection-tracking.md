@@ -5,7 +5,7 @@ Phát hiện chính xác đối tượng **người** và **xe cộ** từ các 
 
 ## Lựa chọn mô hình & Lý do kỹ thuật
 - **Detector**: **Ultralytics YOLO11** (`yolo11s.pt` mặc định, tùy chọn `yolo11n.pt` / `yolo11m.pt`).
-  - **Bằng chứng thực nghiệm trên Apple M4 (`Video_BE/b2_zone`)**:
+  - **Bằng chứng thực nghiệm trên Apple M4 (5 video mẫu)**:
     - `yolo11s.pt` trên Apple MPS đạt **55.4 FPS (~18.0 ms/frame)** — ngang bằng `yolo11n.pt` (55.4 FPS) do GPU Apple Silicon ở kích thước batch=1 bị chi phối bởi kernel dispatch overhead.
     - Về độ chính xác: `yolo11s.pt` phát hiện thành công công nhân nằm ngã trên sàn trong `factory3.mp4` (`conf=0.77`, trong khi `yolo11n.pt` bỏ sót hoàn toàn), bắt đúng xe máy `motorcycle` (`0.67`) + người lái (`0.62`) trong `Road_2.mp4`, và loại bỏ false-positive biển báo giao thông thành `person`.
 - **Ánh xạ lớp đối tượng (Class Mapping)**:
@@ -18,5 +18,5 @@ Phát hiện chính xác đối tượng **người** và **xe cộ** từ các 
   - Tham số ByteTrack tinh chỉnh cho giám sát vùng: `track_high_thresh=0.45`, `track_low_thresh=0.10`, `new_track_thresh=0.50`, `track_buffer=45` (giữ ID qua che khuất ngắn ~1.5–3s), `match_thresh=0.80`.
 
 ## Kế hoạch kiểm thử
-- Test `SharedYoloDetector` trên các ảnh/frame thật từ `b2_zone` xác nhận trả về `person` (kể cả người nằm ở `factory3`) và `car/truck/motorcycle` ở `Road_2`.
+- Test `SharedYoloDetector` trên các ảnh/frame thật từ tập video mẫu xác nhận trả về `person` (kể cả người nằm ở `factory3`) và `car/truck/motorcycle` ở `Road_2`.
 - Test `ByteTrackTracker` độc lập theo 2 camera giả lập xác nhận `track_id` ổn định qua nhiều frame và khi mất detect 2–5 frame liên tiếp không bị đổi ID.

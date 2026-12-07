@@ -1,17 +1,18 @@
 # 01. Plan — RTSP Local Video Loop Streaming & Low-Latency Frame Grabber
 
 ## Mục tiêu
-1. Phát lặp lại các file video trong `Video_BE/b2_zone/` thành các luồng RTSP hợp lệ trên môi trường local.
+1. Phát lặp lại các file video giám sát mẫu (`Video_BE/b2_zone/`) thành các luồng RTSP hợp lệ trên môi trường local.
 2. Thu nhận luồng RTSP vào Python với độ trễ thấp, không dồn hàng đợi buffer, và tự động khôi phục khi rớt luồng.
 
 ## Giải pháp kỹ thuật
 ### A. Phát lặp local video -> RTSP (`RtspSimulatorService`)
 - **RTSP Broker**: **MediaMTX** (`mediamtx` v1.22.1) chạy trên cổng `8554` với `configs/mediamtx.yml` (tắt các protocol không dùng hoặc bật RTSP TCP/UDP chuẩn, low internal read buffer).
 - **Publisher**: **FFmpeg** cho mỗi video `.mp4`:
+  - Qua kiểm tra keyframe thực tế, các file nguồn có khoảng cách IDR rất thưa (`factory1`/`factory2` chỉ có 1 keyframe ở `0s` cho 8s video, `factory3` 10.4s/keyframe). Nếu dùng `-c:v copy` thuần túy, client kết nối giữa luồng phải chờ 6–10 giây mới giải mã được frame đầu tiên.
+  - Do đó simulator áp dụng **1-second IDR GOP (`-g 24 -bf 0`)** với bộ mã hóa phần cứng **`h264_videotoolbox`** trên Apple Silicon (hoặc fallback `libx264 -preset ultrafast -tune zerolatency`), giảm độ trễ kết nối xuống dưới ~2 giây và không lỗi giải mã frame tham chiếu:
   ```bash
-  ffmpeg -hide_banner -loglevel warning -re -stream_loop -1 -i <video.mp4> -an -c:v copy -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/<stream_name>
+  ffmpeg -hide_banner -loglevel error -re -stream_loop -1 -i <video.mp4> -an -c:v h264_videotoolbox -realtime 1 -g 24 -bf 0 -b:v 2500k -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/<stream_name>
   ```
-- **Tối ưu tài nguyên**: Toàn bộ 5 video `b2_zone` đều mã hóa H.264 -> dùng `-c:v copy` để remux trực tiếp không giải mã/mã hóa lại (<1% CPU). Nếu gặp file không phải H.264/HEVC, tự động fallback sang `libx264 -preset ultrafast -tune zerolatency`.
 - **Quản lý vòng đời**: `RtspSimulatorService` hỗ trợ start/stop qua CLI (`scripts/run_rtsp_sim.py`) hoặc trực tiếp qua API `/api/v1/simulator/*` và UI, kèm watchdog kiểm tra process exit & tự khởi động lại.
 
 ### B. Thu nhận RTSP độ trễ thấp (`RtspFrameGrabber`)
@@ -22,4 +23,4 @@
 - Nếu đọc lỗi quá ngưỡng (`max_consecutive_failures`), thread đóng capture và reconnect theo exponential backoff (`0.5s -> 1s -> 2s -> 5s`), cập nhật trạng thái camera (`CONNECTING` / `ONLINE` / `OFFLINE`).
 
 ## Kế hoạch kiểm thử
-- Unit/Integration test khởi động MediaMTX + FFmpeg loop với 1 video `b2_zone` (VD: `factory1.mp4`), xác nhận `RtspFrameGrabber` nhận được frame đúng kích thước trong < 3s, `frame_number` tăng đều, và stop sạch không để lại process zombie.
+- Unit/Integration test khởi động MediaMTX + FFmpeg loop với 1 video mẫu (VD: `factory1.mp4`), xác nhận `RtspFrameGrabber` nhận được frame đúng kích thước trong < 3s, `frame_number` tăng đều, và stop sạch không để lại process zombie.

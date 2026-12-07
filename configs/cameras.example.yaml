@@ -1,0 +1,143 @@
+version: "1.0"
+cameras:
+  - id: cam_road2
+    name: Road 2 - Highway Checkpoint
+    rtsp_url: rtsp://127.0.0.1:8554/Road_2
+    enabled: true
+    confidence_threshold: 0.35
+    target_fps: 15.0
+    rois:
+      - id: zone_left_lane
+        name: Restricted Left Lane
+        shape: polygon
+        coord_mode: normalized
+        points:
+          - [0.08, 0.42]
+          - [0.40, 0.42]
+          - [0.44, 0.74]
+          - [0.05, 0.74]
+        allowed_classes: [person, bicycle, car, motorcycle, bus, truck]
+        anchor_strategy: hybrid
+        min_overlap_ratio: 0.25
+        exit_overlap_ratio: 0.08
+        boundary_margin_px: 12.0
+        dwell_seconds: 2.0
+        enter_debounce_frames: 2
+        exit_grace_seconds: 1.2
+        reentry_cooldown_seconds: 1.5
+        color: "#f59e0b"
+        enabled: true
+
+  - id: cam_cctv3
+    name: CCTV 3 - Retail Store
+    rtsp_url: rtsp://127.0.0.1:8554/cctv3
+    enabled: true
+    confidence_threshold: 0.35
+    target_fps: 13.0
+    rois:
+      - id: zone_entrance_mat
+        name: Store Entrance Zone
+        shape: polygon
+        coord_mode: normalized
+        points:
+          - [0.53, 0.65]
+          - [0.87, 0.65]
+          - [0.91, 0.96]
+          - [0.51, 0.96]
+        allowed_classes: [person]
+        anchor_strategy: bottom_center
+        dwell_seconds: 3.0
+        enter_debounce_frames: 3
+        exit_grace_seconds: 1.5
+        reentry_cooldown_seconds: 2.0
+        color: "#22c55e"
+        enabled: true
+      - id: zone_checkout_counter
+        name: Checkout Staff Area
+        shape: rectangle
+        coord_mode: normalized
+        points:
+          - [0.01, 0.34]
+          - [0.27, 0.85]
+        allowed_classes: [person]
+        anchor_strategy: bottom_center
+        dwell_seconds: 3.0
+        enter_debounce_frames: 3
+        exit_grace_seconds: 1.5
+        reentry_cooldown_seconds: 2.0
+        color: "#38bdf8"
+        enabled: true
+
+  - id: cam_factory1
+    name: Factory 1 - Warehouse Rack & Panel
+    rtsp_url: rtsp://127.0.0.1:8554/factory1
+    enabled: true
+    confidence_threshold: 0.35
+    target_fps: 15.0
+    rois:
+      - id: zone_hazard_aisle
+        name: Hazard Rack Zone
+        shape: rectangle
+        coord_mode: normalized
+        points:
+          - [0.18, 0.24]
+          - [0.37, 0.48]
+        allowed_classes: [person]
+        anchor_strategy: bottom_center
+        dwell_seconds: 2.0
+        enter_debounce_frames: 3
+        exit_grace_seconds: 1.2
+        reentry_cooldown_seconds: 2.0
+        color: "#22c55e"
+        enabled: true
+
+  - id: cam_factory2
+    name: Factory 2 - Machine Corridor
+    rtsp_url: rtsp://127.0.0.1:8554/factory2
+    enabled: true
+    confidence_threshold: 0.35
+    target_fps: 15.0
+    rois:
+      - id: zone_machine_corridor
+        name: Machinery Corridor
+        shape: polygon
+        coord_mode: normalized
+        points:
+          - [0.61, 0.55]
+          - [0.88, 0.55]
+          - [0.92, 0.88]
+          - [0.58, 0.88]
+        allowed_classes: [person]
+        anchor_strategy: bottom_center
+        dwell_seconds: 2.0
+        enter_debounce_frames: 3
+        exit_grace_seconds: 1.2
+        reentry_cooldown_seconds: 2.0
+        color: "#22c55e"
+        enabled: true
+
+  - id: cam_factory3
+    name: Factory 3 - Safety Floor Line
+    rtsp_url: rtsp://127.0.0.1:8554/factory3
+    enabled: true
+    confidence_threshold: 0.35
+    target_fps: 15.0
+    rois:
+      - id: zone_safety_floor
+        name: Yellow Floor Perimeter
+        shape: polygon
+        coord_mode: normalized
+        points:
+          - [0.35, 0.36]
+          - [0.65, 0.36]
+          - [0.68, 0.62]
+          - [0.33, 0.62]
+        allowed_classes: [person]
+        anchor_strategy: hybrid
+        min_overlap_ratio: 0.25
+        dwell_seconds: 3.0
+        enter_debounce_frames: 3
+        exit_grace_seconds: 1.5
+        reentry_cooldown_seconds: 2.0
+        color: "#22c55e"
+        enabled: true
