@@ -62,20 +62,59 @@ export const api = {
   startVideo: (streamName) => request(`/api/v1/videos/${encodeURIComponent(streamName)}/start`, { method: "POST" }),
   stopVideo: (streamName) => request(`/api/v1/videos/${encodeURIComponent(streamName)}/stop`, { method: "POST" }),
   deleteVideo: (streamName) => request(`/api/v1/videos/${encodeURIComponent(streamName)}`, { method: "DELETE" }),
-  uploadVideo: async (file, opts = {}) => {
-    const form = new FormData();
-    form.append("file", file);
-    form.append("auto_stream", String(opts.auto_stream ?? true));
-    form.append("auto_register_camera", String(opts.auto_register_camera ?? true));
-    if (opts.camera_name) form.append("camera_name", opts.camera_name);
-    if (opts.target_fps != null) form.append("target_fps", String(opts.target_fps));
-    if (opts.confidence_threshold != null) form.append("confidence_threshold", String(opts.confidence_threshold));
-    const resp = await fetch("/api/v1/videos/upload", { method: "POST", body: form });
-    const data = await resp.json().catch(() => null);
-    if (!resp.ok) {
-      const msg = (data && data.detail) || `HTTP ${resp.status}`;
-      throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
-    }
-    return data;
-  },
+  uploadVideo: (file, opts = {}, onProgress = null) =>
+    new Promise((resolve, reject) => {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("auto_stream", String(opts.auto_stream ?? true));
+      form.append("auto_register_camera", String(opts.auto_register_camera ?? true));
+      if (opts.camera_name) form.append("camera_name", opts.camera_name);
+      if (opts.target_fps != null) form.append("target_fps", String(opts.target_fps));
+      if (opts.confidence_threshold != null) {
+        form.append("confidence_threshold", String(opts.confidence_threshold));
+      }
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/v1/videos/upload", true);
+      xhr.upload.addEventListener("progress", (e) => {
+        if (onProgress && e.lengthComputable && e.total > 0) {
+          onProgress({
+            loaded: e.loaded,
+            total: e.total,
+            percent: Math.min(99, Math.round((e.loaded / e.total) * 100)),
+            processing: false,
+          });
+        }
+      });
+      xhr.upload.addEventListener("load", () => {
+        if (onProgress) {
+          onProgress({
+            loaded: file.size || 0,
+            total: file.size || 0,
+            percent: 100,
+            processing: true,
+          });
+        }
+      });
+      xhr.addEventListener("load", () => {
+        let data = null;
+        if (xhr.responseText) {
+          try {
+            data = JSON.parse(xhr.responseText);
+          } catch {
+            data = xhr.responseText;
+          }
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(data);
+        } else {
+          const msg = (data && data.detail) || `HTTP ${xhr.status}`;
+          reject(new Error(typeof msg === "string" ? msg : JSON.stringify(msg)));
+        }
+      });
+      xhr.addEventListener("error", () => {
+        reject(new Error("Network error during video upload"));
+      });
+      xhr.send(form);
+    }),
 };

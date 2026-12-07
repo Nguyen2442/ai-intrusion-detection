@@ -31,7 +31,7 @@ Hệ thống giám sát video AI thời gian thực phát hiện sự kiện xâ
    *(Tùy chọn chỉ định thư mục video bất kỳ trên máy qua `--video-dir /path/to/videos` hoặc biến môi trường `INTRUSION_VIDEO_DIR`)*.
 2. Mở trình duyệt tại **`http://127.0.0.1:8000`**.
 3. **3 cách thêm nguồn video cực nhanh cho client**:
-   - **Kéo thả / Upload trực tiếp trên Web UI (`+ Upload Video`)**: Chọn bất kỳ file `.mp4`, `.mov`, `.avi`, `.mkv` nào từ máy tính — hệ thống tự động lưu vào `data/videos/`, phát lặp thành luồng RTSP local (`rtsp://127.0.0.1:8554/<ten_file>`) và đăng ký camera ngay lập tức.
+   - **Kéo thả / Upload nhiều video chạy ngầm trên Web UI (`+ Upload Video`)**: Chọn một hoặc nhiều file `.mp4`, `.mov`, `.avi`, `.mkv` từ máy tính — hàng đợi upload chạy ngầm (`%` tiến trình trên thanh topbar, đóng cửa sổ modal không hủy quá trình upload), tự động lưu vào `data/videos/`, phát lặp RTSP (`rtsp://127.0.0.1:8554/<ten_file>`) và cập nhật từng camera ngay khi hoàn tất.
    - **Kết nối Camera RTSP thật (`+ Add Camera`)**: Nhập trực tiếp địa chỉ `rtsp://...` của camera IP, bấm `Probe` để kiểm tra rồi lưu.
    - **Dùng thư mục video mẫu (`Load Demo Streams`)**: Nếu có sẵn video trong `Video_BE/b2_zone/` (hoặc `--video-dir`), nhấn `Load Demo Streams` để phát toàn bộ và nạp cấu hình camera/RoI.
 

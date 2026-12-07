@@ -1,11 +1,15 @@
 """Tests for client video upload, validation, single-stream RTSP publish, and empty-repo onboarding."""
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
+import httpx
 import numpy as np
 from fastapi.testclient import TestClient
 
+from intrusion.api.routes_videos import _reserve_upload_path
 from intrusion.config import AppSettings
 from intrusion.main import create_app
 
@@ -131,8 +135,60 @@ def test_video_upload_validation_rtsp_publish_and_cleanup(tmp_path: Path) -> Non
         for name in ("aisle_b", "yard_c"):
             assert client.delete(f"/api/v1/videos/{name}").status_code == 204
 
-        # 7. Verify upload modal tooltips are served in English and step allows 0.42
+        # 7. Verify upload modal tooltips, step=0.01, and background upload tray/hooks
         html = client.get("/").text
         assert "upload-conf" in html and "data-tip=" in html
         assert 'id="upload-conf" step="0.01"' in html
         assert "Minimum YOLO score" in html
+        assert "btn-upload-jobs" in html
+        assert "upload-tray" in html
+        assert "closing this window never cancels active transfers" in html
+
+
+def test_reserve_upload_path_thread_safe(tmp_path: Path) -> None:
+    def reserve_one(_: int) -> str:
+        return _reserve_upload_path(tmp_path, "clip", ".mp4").name
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        names = list(pool.map(reserve_one, range(12)))
+
+    assert len(set(names)) == 12
+    assert "clip.mp4" in names
+
+
+async def test_concurrent_same_name_uploads_create_distinct_cameras(tmp_path: Path) -> None:
+    clip = tmp_path / "dup.mp4"
+    _make_sample_mp4(clip, frames=15)
+    raw = clip.read_bytes()
+
+    settings = AppSettings(
+        data_dir=tmp_path / "app_data",
+        db_path=tmp_path / "app_data/concurrent.db",
+        captures_dir=tmp_path / "app_data/captures",
+        uploads_dir=tmp_path / "app_data/videos",
+        video_dir=tmp_path / "no_prebundled",
+        rtsp_port=18556,
+        auto_start_workers=False,
+    )
+    app = create_app(settings, load_detector=False)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as ac:
+            results = await asyncio.gather(
+                *(
+                    ac.post(
+                        "/api/v1/videos/upload",
+                        files={"file": ("dup.mp4", raw, "video/mp4")},
+                        data={"auto_stream": "true", "auto_register_camera": "true"},
+                    )
+                    for _ in range(3)
+                )
+            )
+            assert all(r.status_code == 201 for r in results), [r.text for r in results]
+            stream_names = {r.json()["video"]["stream_name"] for r in results}
+            cam_ids = {r.json()["camera"]["id"] for r in results}
+            assert stream_names == {"dup", "dup_1", "dup_2"}
+            assert cam_ids == {"cam_dup", "cam_dup_1", "cam_dup_2"}
+
+            for name in stream_names:
+                await ac.delete(f"/api/v1/videos/{name}")

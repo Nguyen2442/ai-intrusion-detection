@@ -17,6 +17,10 @@ const state = {
   eventsTotal: 0,
   editingCameraId: null,
   ws: null,
+  uploadJobs: [],
+  uploadJobSeq: 0,
+  uploadWorkersActive: 0,
+  uploadTrayOpen: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -183,16 +187,18 @@ function renderCameraGrid() {
   empty.classList.add("hidden");
 
   grid.innerHTML = visible
-    .map((cam) => {
+    .map((cam, idx) => {
       const rt = cam.runtime || {};
       const statusLower = (rt.status || "STOPPED").toLowerCase();
       const alarming = (rt.active_intrusions || 0) > 0;
+      const chLabel = `CH-${String(idx + 1).padStart(2, "0")}`;
       return `
         <article class="cam-card ${alarming ? "alarming" : ""}" id="card-${escapeHtml(cam.id)}">
           <div class="cam-card-head">
-            <div>
+            <div class="cam-ident">
+              <span class="cam-ch mono">${chLabel}</span>
               <span class="cam-title">${escapeHtml(cam.name)}</span>
-              <span class="muted small mono">(${escapeHtml(cam.id)})</span>
+              <span class="cam-id-tag mono">${escapeHtml(cam.id)}</span>
             </div>
             <div class="section-controls">
               <span class="badge ${alarming ? "dwell" : "hidden"}" id="alarm-${escapeHtml(cam.id)}">
@@ -307,7 +313,7 @@ function renderAlertFeed() {
     .map((ev, idx) => {
       const cls = ev.event_type.toLowerCase();
       return `
-        <div class="feed-item" data-feed-idx="${idx}">
+        <div class="feed-item ev-${cls}" data-feed-idx="${idx}">
           <div class="feed-item-top">
             <span class="badge ${cls}">${escapeHtml(ev.event_type)}</span>
             <span class="muted small mono">${formatTime(ev.occurred_at)}</span>
@@ -703,18 +709,35 @@ function renderCamerasTable() {
 
 /* ---------------- Bootstrap & WebSocket ---------------- */
 
-async function loadCameras() {
-  state.cameras = await api.listCameras();
-  const flt = $("flt-camera");
-  const prev = flt.value;
-  flt.innerHTML =
-    `<option value="">All Cameras</option>` +
-    state.cameras.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("");
-  if (prev) flt.value = prev;
+let cameraRefreshPromise = null;
+let cameraRefreshQueued = false;
 
-  renderCameraGrid();
-  if (state.activeTab === "cameras") renderCamerasTable();
-  if (state.activeTab === "roi") syncRoiCameraSelect();
+async function loadCameras() {
+  if (cameraRefreshPromise) {
+    cameraRefreshQueued = true;
+    return cameraRefreshPromise;
+  }
+  cameraRefreshPromise = (async () => {
+    try {
+      do {
+        cameraRefreshQueued = false;
+        state.cameras = await api.listCameras();
+        const flt = $("flt-camera");
+        const prev = flt.value;
+        flt.innerHTML =
+          `<option value="">All Cameras</option>` +
+          state.cameras.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("");
+        if (prev) flt.value = prev;
+
+        renderCameraGrid();
+        if (state.activeTab === "cameras") renderCamerasTable();
+        if (state.activeTab === "roi") syncRoiCameraSelect();
+      } while (cameraRefreshQueued);
+    } finally {
+      cameraRefreshPromise = null;
+    }
+  })();
+  return cameraRefreshPromise;
 }
 
 function connectWebSocket() {
@@ -790,6 +813,7 @@ async function openCameraModal(existingCam = null) {
   $("modal-camera").classList.remove("hidden");
 }
 
+const MAX_CONCURRENT_UPLOADS = 2;
 let pendingUploadFiles = [];
 
 function wireDropzone(dropzoneEl, fileInputEl, onFiles) {
@@ -810,35 +834,198 @@ function wireDropzone(dropzoneEl, fileInputEl, onFiles) {
   });
 }
 
-async function handleBatchVideoUpload(files, opts = {}) {
-  const statusEl = $("upload-status");
-  state.focusedCameraId = null;
-  let uploadedCount = 0;
-  const errors = [];
+function formatSizeMb(bytes) {
+  const mb = (bytes || 0) / (1024 * 1024);
+  return mb >= 10 ? `${mb.toFixed(0)} MB` : `${mb.toFixed(1)} MB`;
+}
 
-  for (let i = 0; i < files.length; i += 1) {
-    const file = files[i];
-    if (statusEl) statusEl.textContent = `Uploading ${file.name} (${i + 1}/${files.length})...`;
-    try {
-      const res = await api.uploadVideo(file, {
+function isJobActive(job) {
+  return job.status === "queued" || job.status === "uploading" || job.status === "processing";
+}
+
+function hasActiveUploads() {
+  return state.uploadJobs.some(isJobActive);
+}
+
+function formatJobStatusText(job) {
+  if (job.status === "queued") return "Queued";
+  if (job.status === "uploading") return `Uploading ${job.percent}%`;
+  if (job.status === "processing") return "Starting RTSP...";
+  if (job.status === "done") return "Ready";
+  return "Failed";
+}
+
+function renderUploadJobHtml(job) {
+  return `
+    <div class="upload-job-row ${escapeHtml(job.status)}" data-job-row="${job.id}">
+      <div class="upload-job-top">
+        <span class="upload-job-name" title="${escapeHtml(job.filename)}">${escapeHtml(job.filename)}</span>
+        <span class="upload-job-meta mono" data-job-meta="${job.id}">
+          ${formatSizeMb(job.sizeBytes)} · ${formatJobStatusText(job)}
+        </span>
+      </div>
+      <div class="upload-job-track">
+        <div class="upload-job-fill" data-job-bar="${job.id}" style="width: ${job.percent}%"></div>
+      </div>
+      ${job.error ? `<div class="upload-job-err">${escapeHtml(job.error)}</div>` : ""}
+    </div>
+  `;
+}
+
+function updateUploadSummaryIndicators() {
+  const jobs = state.uploadJobs;
+  const pill = $("btn-upload-jobs");
+  const tray = $("upload-tray");
+  if (jobs.length === 0) {
+    pill.classList.add("hidden");
+    state.uploadTrayOpen = false;
+    tray.classList.add("hidden");
+    return;
+  }
+
+  const activeJobs = jobs.filter(isJobActive);
+  const doneCount = jobs.filter((j) => j.status === "done").length;
+  const errCount = jobs.filter((j) => j.status === "error").length;
+
+  pill.classList.remove("hidden", "active", "done", "has-errors");
+  if (activeJobs.length > 0) {
+    const avgPct = Math.round(
+      activeJobs.reduce((acc, j) => acc + (j.percent || 0), 0) / activeJobs.length
+    );
+    pill.classList.add("active");
+    $("upload-pill-text").textContent = `Uploading ${activeJobs.length}/${jobs.length} · ${avgPct}%`;
+  } else if (errCount > 0) {
+    pill.classList.add("has-errors");
+    $("upload-pill-text").textContent = `Uploads: ${doneCount} ready, ${errCount} failed`;
+  } else {
+    pill.classList.add("done");
+    $("upload-pill-text").textContent = `Uploads: ${doneCount} ready`;
+  }
+
+  $("upload-tray-summary").textContent =
+    activeJobs.length > 0
+      ? `${activeJobs.length} active · ${doneCount} ready`
+      : `${doneCount} ready${errCount ? ` · ${errCount} failed` : ""}`;
+  tray.classList.toggle("hidden", !state.uploadTrayOpen);
+}
+
+function updateUploadJobProgressDom(job) {
+  document.querySelectorAll(`[data-job-bar="${job.id}"]`).forEach((el) => {
+    el.style.width = `${job.percent}%`;
+  });
+  document.querySelectorAll(`[data-job-meta="${job.id}"]`).forEach((el) => {
+    el.textContent = `${formatSizeMb(job.sizeBytes)} · ${formatJobStatusText(job)}`;
+  });
+  updateUploadSummaryIndicators();
+}
+
+function renderUploadQueueUI() {
+  const jobs = state.uploadJobs;
+  const html = jobs.length ? jobs.map(renderUploadJobHtml).join("") : "";
+  $("upload-tray-list").innerHTML = html;
+  $("modal-upload-jobs").innerHTML = html;
+  $("modal-upload-bg-section").classList.toggle("hidden", jobs.length === 0);
+  updateUploadSummaryIndicators();
+}
+
+function clearFinishedUploadJobs() {
+  state.uploadJobs = state.uploadJobs.filter(isJobActive);
+  renderUploadQueueUI();
+}
+
+function syncUploadDraftDisplay() {
+  const dropLabel = $("upload-drop-label");
+  const draftBar = $("upload-draft-actions");
+  const camNameInput = $("upload-cam-name");
+  if (camNameInput) {
+    const multi = pendingUploadFiles.length > 1;
+    camNameInput.disabled = multi;
+    camNameInput.placeholder = multi ? "Auto-derived from each video filename" : "e.g. Gate Camera";
+  }
+  if (pendingUploadFiles.length === 0) {
+    dropLabel.innerHTML = `<strong>Drop video file(s) here</strong> or <span class="link-accent">click to select</span>`;
+    draftBar.classList.add("hidden");
+    return;
+  }
+  const shown = pendingUploadFiles.slice(0, 3).map((f) => f.name).join(", ");
+  const extra = pendingUploadFiles.length > 3 ? ` (+${pendingUploadFiles.length - 3} more)` : "";
+  dropLabel.textContent =
+    pendingUploadFiles.length === 1
+      ? `Selected: ${shown}`
+      : `Selected ${pendingUploadFiles.length} files: ${shown}${extra}`;
+  const totalBytes = pendingUploadFiles.reduce((acc, f) => acc + (f.size || 0), 0);
+  $("upload-draft-count").textContent = `${pendingUploadFiles.length} file${pendingUploadFiles.length === 1 ? "" : "s"} · ${formatSizeMb(totalBytes)}`;
+  draftBar.classList.remove("hidden");
+}
+
+function enqueueBackgroundUploads(files, opts = {}) {
+  if (!files || files.length === 0) return;
+  state.focusedCameraId = null;
+
+  for (const file of files) {
+    state.uploadJobSeq += 1;
+    state.uploadJobs.unshift({
+      id: state.uploadJobSeq,
+      file,
+      filename: file.name,
+      sizeBytes: file.size || 0,
+      opts: {
         ...opts,
         camera_name: files.length === 1 ? opts.camera_name : undefined,
-      });
-      uploadedCount += 1;
-      showToast(`Uploaded "${res.video.filename}" -> ${res.video.rtsp_url}`, "success");
-      await loadCameras();
-      if (state.activeTab === "cameras") await refreshSimulator();
-    } catch (err) {
-      errors.push(`${file.name}: ${err.message}`);
-      showToast(`Failed ${file.name}: ${err.message}`, "error");
-    }
+      },
+      status: "queued",
+      percent: 0,
+      rtspUrl: null,
+      error: null,
+    });
   }
 
-  if (uploadedCount > 0 && state.activeTab !== "live" && state.activeTab !== "cameras") {
-    switchTab("live");
-  }
-  if (errors.length > 0) {
-    throw new Error(errors.join("; "));
+  // Keep all active jobs plus up to 24 recent completed/failed jobs
+  const active = state.uploadJobs.filter(isJobActive);
+  const finished = state.uploadJobs.filter((j) => !isJobActive(j)).slice(0, 24);
+  state.uploadJobs = [...active, ...finished];
+
+  renderUploadQueueUI();
+  showToast(
+    `Uploading ${files.length} video${files.length === 1 ? "" : "s"} in background — you can close the window`,
+    "info"
+  );
+  pumpUploadQueue();
+}
+
+function pumpUploadQueue() {
+  while (state.uploadWorkersActive < MAX_CONCURRENT_UPLOADS) {
+    const nextJob = [...state.uploadJobs].reverse().find((j) => j.status === "queued");
+    if (!nextJob) break;
+    nextJob.status = "uploading";
+    state.uploadWorkersActive += 1;
+    renderUploadQueueUI();
+
+    (async (job) => {
+      try {
+        const res = await api.uploadVideo(job.file, job.opts, (prog) => {
+          job.percent = prog.percent;
+          job.status = prog.processing ? "processing" : "uploading";
+          updateUploadJobProgressDom(job);
+        });
+        job.status = "done";
+        job.percent = 100;
+        job.rtspUrl = res.video.rtsp_url;
+        renderUploadQueueUI();
+        showToast(`Ready: "${res.video.filename}" -> ${res.video.rtsp_url}`, "success");
+        state.focusedCameraId = null;
+        await loadCameras();
+        if (state.activeTab === "cameras") await refreshSimulator();
+      } catch (err) {
+        job.status = "error";
+        job.error = err.message;
+        renderUploadQueueUI();
+        showToast(`Failed ${job.filename}: ${err.message}`, "error");
+      } finally {
+        state.uploadWorkersActive -= 1;
+        pumpUploadQueue();
+      }
+    })(nextJob);
   }
 }
 
@@ -888,69 +1075,101 @@ function initBindings() {
 
   const openUploadModal = () => {
     pendingUploadFiles = [];
-    $("upload-drop-label").innerHTML =
-      `<strong>Drop video file(s) here</strong> or <span class="link-accent">click to select</span>`;
+    syncUploadDraftDisplay();
     $("upload-cam-name").value = "";
     $("upload-status").textContent = "";
+    renderUploadQueueUI();
     $("modal-upload").classList.remove("hidden");
   };
 
   $("btn-upload-video").addEventListener("click", openUploadModal);
   $("btn-lib-upload").addEventListener("click", openUploadModal);
 
-  wireDropzone($("dropzone-empty"), $("empty-file-input"), async (files) => {
-    try {
-      showToast(`Uploading ${files.length} video(s) & starting RTSP...`);
-      await handleBatchVideoUpload(files, { auto_stream: true, auto_register_camera: true });
-    } catch (err) {
-      showToast(`Upload failed: ${err.message}`, "error");
-    }
+  $("btn-upload-jobs").addEventListener("click", () => {
+    state.uploadTrayOpen = !state.uploadTrayOpen;
+    updateUploadSummaryIndicators();
+  });
+  $("btn-tray-close").addEventListener("click", () => {
+    state.uploadTrayOpen = false;
+    updateUploadSummaryIndicators();
+  });
+  $("btn-tray-add").addEventListener("click", () => {
+    state.uploadTrayOpen = false;
+    updateUploadSummaryIndicators();
+    openUploadModal();
+  });
+  $("btn-tray-clear").addEventListener("click", clearFinishedUploadJobs);
+  $("btn-modal-clear-done").addEventListener("click", clearFinishedUploadJobs);
+
+  $("btn-upload-clear-draft").addEventListener("click", () => {
+    pendingUploadFiles = [];
+    syncUploadDraftDisplay();
+  });
+
+  wireDropzone($("dropzone-empty"), $("empty-file-input"), (files) => {
+    enqueueBackgroundUploads(files, { auto_stream: true, auto_register_camera: true });
   });
 
   wireDropzone($("dropzone-modal"), $("upload-file-input"), (files) => {
-    const seen = new Set(pendingUploadFiles.map((f) => `${f.name}:${f.size}`));
+    const seen = new Set(pendingUploadFiles.map((f) => `${f.name}:${f.size}:${f.lastModified}`));
     for (const f of files) {
-      const key = `${f.name}:${f.size}`;
+      const key = `${f.name}:${f.size}:${f.lastModified}`;
       if (!seen.has(key)) {
         pendingUploadFiles.push(f);
         seen.add(key);
       }
     }
-    const names = pendingUploadFiles.map((f) => f.name).join(", ");
-    $("upload-drop-label").textContent =
-      pendingUploadFiles.length === 1
-        ? `Selected: ${names}`
-        : `Selected ${pendingUploadFiles.length} files: ${names}`;
+    syncUploadDraftDisplay();
   });
 
-  $("form-upload-video").addEventListener("submit", async (e) => {
+  $("form-upload-video").addEventListener("submit", (e) => {
     e.preventDefault();
     if (pendingUploadFiles.length === 0) {
       showToast("Please select or drop at least one video file", "error");
       return;
     }
-    const submitBtn = $("btn-submit-upload");
-    submitBtn.disabled = true;
-    try {
-      await handleBatchVideoUpload(pendingUploadFiles, {
-        auto_stream: true,
-        auto_register_camera: $("upload-auto-cam").checked,
-        camera_name: $("upload-cam-name").value.trim() || undefined,
-        confidence_threshold: Number($("upload-conf").value),
-        target_fps: Number($("upload-fps").value),
-      });
-      $("modal-upload").classList.add("hidden");
-    } catch (err) {
-      $("upload-status").textContent = `Error: ${err.message}`;
-      showToast(err.message, "error");
-    } finally {
-      submitBtn.disabled = false;
+    const filesToUpload = [...pendingUploadFiles];
+    const opts = {
+      auto_stream: true,
+      auto_register_camera: $("upload-auto-cam").checked,
+      camera_name: $("upload-cam-name").value.trim() || undefined,
+      confidence_threshold: Number($("upload-conf").value),
+      target_fps: Number($("upload-fps").value),
+    };
+    pendingUploadFiles = [];
+    syncUploadDraftDisplay();
+    $("upload-cam-name").value = "";
+    // Immediately move to background and close modal so user can continue working freely
+    $("modal-upload").classList.add("hidden");
+    enqueueBackgroundUploads(filesToUpload, opts);
+  });
+
+  // Closing any modal only hides the dialog and never cancels active background uploads
+  document.querySelectorAll("[data-close]").forEach((btn) => {
+    btn.addEventListener("click", () => $(btn.dataset.close).classList.add("hidden"));
+  });
+
+  document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+    backdrop.addEventListener("mousedown", (e) => {
+      if (e.target === backdrop) backdrop.classList.add("hidden");
+    });
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      document.querySelectorAll(".modal-backdrop:not(.hidden)").forEach((m) => m.classList.add("hidden"));
+      if (state.uploadTrayOpen) {
+        state.uploadTrayOpen = false;
+        updateUploadSummaryIndicators();
+      }
     }
   });
 
-  // Modals
-  document.querySelectorAll("[data-close]").forEach((btn) => {
-    btn.addEventListener("click", () => $(btn.dataset.close).classList.add("hidden"));
+  window.addEventListener("beforeunload", (e) => {
+    if (hasActiveUploads()) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
   });
 
   $("btn-add-cam").addEventListener("click", () => openCameraModal(null));

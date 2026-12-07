@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 from typing import Annotated
 
@@ -21,6 +22,21 @@ router = APIRouter(prefix="/api/v1", tags=["videos"])
 
 _SAFE_STEM_RE = re.compile(r"[^a-zA-Z0-9_-]+")
 _VALID_STEM_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+_UPLOAD_PATH_LOCK = threading.Lock()
+
+
+def _reserve_upload_path(uploads_dir: Path, stem: str, ext: str) -> Path:
+    """Atomically reserve a unique target file path so concurrent uploads cannot collide."""
+    with _UPLOAD_PATH_LOCK:
+        target_path = uploads_dir / f"{stem}{ext}"
+        suffix_idx = 1
+        while True:
+            try:
+                with target_path.open("xb"):
+                    return target_path
+            except FileExistsError:
+                target_path = uploads_dir / f"{stem}_{suffix_idx}{ext}"
+                suffix_idx += 1
 
 
 def _sanitize_stream_stem(filename: str) -> str:
@@ -157,12 +173,7 @@ async def upload_video(
     uploads_dir = container.settings.uploads_dir.resolve()
     uploads_dir.mkdir(parents=True, exist_ok=True)
     stem = _sanitize_stream_stem(orig_name)
-
-    target_path = uploads_dir / f"{stem}{ext}"
-    suffix_idx = 1
-    while target_path.exists():
-        target_path = uploads_dir / f"{stem}_{suffix_idx}{ext}"
-        suffix_idx += 1
+    target_path = _reserve_upload_path(uploads_dir, stem, ext)
     final_stem = target_path.stem
 
     max_bytes = container.settings.max_upload_size_mb * 1024 * 1024
@@ -179,7 +190,7 @@ async def upload_video(
                         status_code=413,
                         detail=f"File exceeds max_upload_size_mb={container.settings.max_upload_size_mb} MB",
                     )
-                out.write(chunk)
+                await asyncio.to_thread(out.write, chunk)
     except Exception:
         target_path.unlink(missing_ok=True)
         raise

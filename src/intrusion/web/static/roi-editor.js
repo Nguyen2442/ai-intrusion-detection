@@ -171,10 +171,10 @@ export class RoiCanvasEditor {
     if (this.bgImage) {
       ctx.drawImage(this.bgImage, 0, 0, w, h);
     } else {
-      ctx.fillStyle = "#090d14";
+      ctx.fillStyle = "#08090b";
       ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = "#64748b";
-      ctx.font = "16px sans-serif";
+      ctx.fillStyle = "#767c87";
+      ctx.font = '14px "IBM Plex Sans", sans-serif';
       ctx.textAlign = "center";
       ctx.fillText("No camera snapshot available yet — start stream or refresh", w / 2, h / 2);
       ctx.textAlign = "left";
@@ -193,15 +193,15 @@ export class RoiCanvasEditor {
         else ctx.lineTo(px, py);
       });
       ctx.closePath();
-      ctx.fillStyle = isSelected ? "rgba(59, 130, 246, 0.24)" : "rgba(34, 197, 94, 0.16)";
-      ctx.strokeStyle = isSelected ? "#60a5fa" : "#22c55e";
-      ctx.lineWidth = isSelected ? 3 : 2;
+      ctx.fillStyle = isSelected ? "rgba(229, 154, 40, 0.22)" : "rgba(40, 180, 99, 0.14)";
+      ctx.strokeStyle = isSelected ? "#f0ab3d" : "#28b463";
+      ctx.lineWidth = isSelected ? 2.5 : 2;
       ctx.fill();
       ctx.stroke();
 
       const [lx, ly] = this._toCanvasPx(roi.points[0], mode);
-      ctx.fillStyle = isSelected ? "#93c5fd" : "#86efac";
-      ctx.font = "bold 14px sans-serif";
+      ctx.fillStyle = isSelected ? "#f6c973" : "#7ee2a8";
+      ctx.font = '600 13px "JetBrains Mono", monospace';
       ctx.fillText(roi.name || roi.id, lx + 6, Math.max(18, ly - 6));
       ctx.restore();
     }

@@ -4,14 +4,29 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AI Intrusion Detection</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="/static/styles.css" />
   </head>
   <body>
     <header class="topbar">
       <div class="brand">
-        <span class="brand-dot" id="ws-dot" title="WebSocket status"></span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <path d="M1.5 5V2.25A.75.75 0 0 1 2.25 1.5H5M11 1.5h2.75a.75.75 0 0 1 .75.75V5M14.5 11v2.75a.75.75 0 0 1-.75.75H11M5 14.5H2.25a.75.75 0 0 1-.75-.75V11" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            <rect x="6" y="6" width="4" height="4" stroke="#e59a28" stroke-width="1.4" />
+          </svg>
+        </span>
         <h1>AI Intrusion Detection</h1>
-        <span class="ws-label" id="ws-label">CONNECTING</span>
+        <span class="brand-sep" aria-hidden="true"></span>
+        <span class="ws-status" title="WebSocket stream status">
+          <span class="brand-dot" id="ws-dot"></span>
+          <span class="ws-label mono" id="ws-label">CONNECTING</span>
+        </span>
       </div>
 
       <nav class="tabs" role="tablist">
@@ -22,15 +37,35 @@
       </nav>
 
       <div class="topbar-actions">
+        <button type="button" class="upload-pill hidden" id="btn-upload-jobs" title="View background uploads">
+          <span class="upload-pill-dot" id="upload-pill-dot"></span>
+          <span class="mono" id="upload-pill-text">Uploading...</span>
+        </button>
         <button class="btn btn-secondary" id="btn-upload-video">+ Upload Video</button>
         <button class="btn btn-secondary" id="btn-demo">Load Demo Streams</button>
         <button class="btn btn-primary" id="btn-add-cam">+ Add Camera</button>
       </div>
     </header>
 
+    <!-- FLOATING NON-BLOCKING BACKGROUND UPLOAD TRAY -->
+    <aside class="upload-tray hidden" id="upload-tray" aria-label="Background uploads">
+      <div class="upload-tray-head">
+        <div class="upload-tray-title">
+          <strong>Background Uploads</strong>
+          <span class="muted small mono" id="upload-tray-summary">0 tasks</span>
+        </div>
+        <div class="section-controls">
+          <button type="button" class="btn btn-xs btn-secondary" id="btn-tray-add">+ Add</button>
+          <button type="button" class="btn btn-xs btn-ghost" id="btn-tray-clear">Clear Done</button>
+          <button type="button" class="btn btn-xs btn-ghost" id="btn-tray-close" title="Hide panel">✕</button>
+        </div>
+      </div>
+      <div class="upload-tray-body" id="upload-tray-list"></div>
+    </aside>
+
     <div class="alert-banner hidden" id="alert-banner">
       <div class="alert-banner-dot"></div>
-      <span id="alert-banner-text">Intrusion detected</span>
+      <span class="mono" id="alert-banner-text">Intrusion detected</span>
       <button class="btn btn-xs btn-ghost" id="btn-dismiss-banner">Dismiss</button>
     </div>
 
@@ -42,11 +77,11 @@
             <div class="section-bar">
               <div class="section-title">
                 <h2>Camera Feeds</h2>
-                <span class="muted" id="live-cam-count">0 cameras</span>
+                <span class="muted mono small" id="live-cam-count">0 cameras</span>
               </div>
               <div class="section-controls">
                 <label class="inline-label">
-                  Grid
+                  <span>Layout</span>
                   <select id="grid-cols">
                     <option value="auto" selected>Auto</option>
                     <option value="1">1 Col</option>
@@ -59,12 +94,13 @@
             </div>
             <div class="camera-grid" id="camera-grid"></div>
             <div class="empty-state hidden" id="live-empty">
-              <h3>No cameras configured yet</h3>
-              <p class="muted">Drop a local surveillance video below to auto-publish it as an RTSP camera, or connect an existing RTSP stream.</p>
+              <div class="empty-kicker mono">NO ACTIVE RTSP SOURCES</div>
+              <h3>Drop surveillance clips to start monitoring</h3>
+              <p class="muted">Files upload in the background, loop automatically as local RTSP feeds, and register live cameras right away.</p>
               <div class="dropzone mt-12" id="dropzone-empty">
                 <input type="file" id="empty-file-input" class="hidden" accept=".mp4,.mov,.avi,.mkv" multiple />
                 <div><strong>Drop .mp4 / .mov / .avi / .mkv here</strong> or <span class="link-accent">browse files</span></div>
-                <div class="muted small">Automatically converts to a local RTSP loop stream &amp; creates a live camera</div>
+                <div class="muted small">Background upload — keep working while streams initialize</div>
               </div>
               <div class="empty-actions mt-12">
                 <button class="btn btn-primary" id="btn-empty-add-cam">+ Connect RTSP URL</button>
@@ -77,11 +113,11 @@
             <div class="kpi-grid">
               <div class="kpi">
                 <span class="kpi-label">Intrusions</span>
-                <span class="kpi-value danger" id="kpi-intrusions">0</span>
+                <span class="kpi-value danger mono" id="kpi-intrusions">0</span>
               </div>
               <div class="kpi">
                 <span class="kpi-label">Events</span>
-                <span class="kpi-value" id="kpi-events">0</span>
+                <span class="kpi-value mono" id="kpi-events">0</span>
               </div>
               <div class="kpi">
                 <span class="kpi-label">Total FPS</span>
@@ -93,12 +129,14 @@
               </div>
             </div>
 
-            <div class="panel-header">
-              <h3>Real-Time Alerts</h3>
-              <button class="btn btn-xs btn-ghost" id="btn-clear-feed">Clear</button>
-            </div>
-            <div class="alert-feed" id="alert-feed">
-              <div class="muted empty-feed">Waiting for intrusion events...</div>
+            <div class="sidebar-feed-wrap">
+              <div class="panel-header">
+                <h3>Real-Time Alerts</h3>
+                <button class="btn btn-xs btn-ghost" id="btn-clear-feed">Clear</button>
+              </div>
+              <div class="alert-feed" id="alert-feed">
+                <div class="muted empty-feed">Waiting for intrusion events...</div>
+              </div>
             </div>
           </aside>
         </div>
@@ -111,7 +149,7 @@
             <div class="section-bar">
               <div class="section-controls">
                 <label class="inline-label">
-                  Camera
+                  <span>Camera</span>
                   <select id="roi-camera-select"></select>
                 </label>
                 <button class="btn btn-xs btn-secondary" id="btn-roi-refresh">Refresh Frame</button>
@@ -226,7 +264,7 @@
             <button class="btn btn-xs btn-primary" id="btn-events-refresh">Refresh</button>
           </div>
           <div class="section-controls">
-            <span class="muted" id="events-total">0 events</span>
+            <span class="muted mono small" id="events-total">0 events</span>
             <button class="btn btn-xs btn-secondary" id="btn-events-prev">Prev</button>
             <span class="muted small mono" id="events-page-info">1</span>
             <button class="btn btn-xs btn-secondary" id="btn-events-next">Next</button>
@@ -315,7 +353,7 @@
       <div class="modal">
         <div class="modal-header">
           <h3 id="modal-camera-title">Register RTSP Camera</h3>
-          <button class="btn btn-xs btn-ghost" data-close="modal-camera">✕</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-close="modal-camera">✕</button>
         </div>
         <form id="form-add-camera" class="modal-body">
           <div class="form-row two">
@@ -348,7 +386,7 @@
             </label>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-ghost" data-close="modal-camera">Cancel</button>
+            <button type="button" class="btn btn-ghost" data-close="modal-camera">Close</button>
             <button type="submit" class="btn btn-primary" id="btn-save-camera">Register Camera</button>
           </div>
         </form>
@@ -360,13 +398,20 @@
       <div class="modal">
         <div class="modal-header">
           <h3>Upload Video to RTSP Stream</h3>
-          <button class="btn btn-xs btn-ghost" data-close="modal-upload">✕</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-close="modal-upload">✕</button>
         </div>
         <form id="form-upload-video" class="modal-body">
+          <div class="bg-notice" id="upload-bg-hint">
+            Uploads run in the background — closing this window never cancels active transfers.
+          </div>
           <div class="dropzone" id="dropzone-modal">
             <input type="file" id="upload-file-input" class="hidden" accept=".mp4,.mov,.avi,.mkv" multiple />
             <div id="upload-drop-label"><strong>Drop video file(s) here</strong> or <span class="link-accent">click to select</span></div>
             <div class="muted small">.mp4, .mov, .avi, .mkv (looped automatically over local RTSP)</div>
+          </div>
+          <div class="draft-actions hidden" id="upload-draft-actions">
+            <span class="muted small mono" id="upload-draft-count"></span>
+            <button type="button" class="btn btn-xs btn-ghost" id="btn-upload-clear-draft">Clear selection</button>
           </div>
           <label>
             <span class="label-row">
@@ -395,12 +440,19 @@
             <input type="checkbox" id="upload-auto-cam" checked style="width:auto" />
             <span class="label-row">
               Auto-publish RTSP &amp; register camera immediately
-              <span class="tip" tabindex="0" data-tip="Automatically loop this video as a local RTSP stream (rtsp://127.0.0.1:8554/...) and add it to Live Monitor. Uncheck to store in the video library only.">?</span>
+              <span class="tip tip-right" tabindex="0" data-tip="Automatically loop this video as a local RTSP stream (rtsp://127.0.0.1:8554/...) and add it to Live Monitor. Uncheck to store in the video library only.">?</span>
             </span>
           </label>
           <div class="muted small" id="upload-status"></div>
+          <div class="modal-bg-queue hidden" id="modal-upload-bg-section">
+            <div class="panel-header">
+              <span class="field-label">Active Background Queue</span>
+              <button type="button" class="btn btn-xs btn-ghost" id="btn-modal-clear-done">Clear Done</button>
+            </div>
+            <div class="upload-job-list" id="modal-upload-jobs"></div>
+          </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-ghost" data-close="modal-upload">Cancel</button>
+            <button type="button" class="btn btn-ghost" data-close="modal-upload">Close</button>
             <button type="submit" class="btn btn-primary" id="btn-submit-upload">Upload &amp; Start</button>
           </div>
         </form>
@@ -412,12 +464,12 @@
       <div class="modal">
         <div class="modal-header">
           <h3>Import Cameras &amp; RoIs (YAML or JSON)</h3>
-          <button class="btn btn-xs btn-ghost" data-close="modal-import">✕</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-close="modal-import">✕</button>
         </div>
         <form id="form-import-cfg" class="modal-body">
           <textarea id="import-payload" rows="10" class="mono" placeholder="Paste YAML or JSON matching configs/cameras.example.yaml..."></textarea>
           <div class="modal-footer">
-            <button type="button" class="btn btn-ghost" data-close="modal-import">Cancel</button>
+            <button type="button" class="btn btn-ghost" data-close="modal-import">Close</button>
             <button type="submit" class="btn btn-primary">Import Config</button>
           </div>
         </form>
@@ -429,7 +481,7 @@
       <div class="modal modal-lg">
         <div class="modal-header">
           <h3 id="capture-title">Event Capture</h3>
-          <button class="btn btn-xs btn-ghost" data-close="modal-capture">✕</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-close="modal-capture">✕</button>
         </div>
         <div class="modal-body">
           <img id="capture-img" class="capture-preview" alt="Event capture snapshot" />
