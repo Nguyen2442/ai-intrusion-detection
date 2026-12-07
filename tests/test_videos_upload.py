@@ -109,6 +109,8 @@ def test_video_upload_validation_rtsp_publish_and_cleanup(tmp_path: Path) -> Non
         assert delete.status_code == 204
         assert client.get("/api/v1/videos").json()["items"] == []
 
-        # 6. Verify upload modal tooltips are served in UI HTML
+        # 6. Verify upload modal tooltips are served in English and step allows 0.42
         html = client.get("/").text
         assert "upload-conf" in html and "data-tip=" in html
+        assert 'id="upload-conf" step="0.01"' in html
+        assert "Minimum YOLO score" in html

@@ -167,12 +167,12 @@
                 </label>
               </div>
               <div class="form-row two">
-                <label>Dwell (s) <input type="number" id="roi-dwell" step="0.5" min="0.5" value="3.0" /></label>
-                <label>Min Overlap <input type="number" id="roi-overlap" step="0.05" min="0.05" max="1.0" value="0.25" /></label>
+                <label>Dwell (s) <input type="number" id="roi-dwell" step="0.1" min="0.1" value="3.0" /></label>
+                <label>Min Overlap <input type="number" id="roi-overlap" step="0.01" min="0.01" max="1.0" value="0.25" /></label>
               </div>
               <div class="form-row two">
-                <label>Debounce Frames <input type="number" id="roi-debounce" step="1" min="1" max="30" value="3" /></label>
-                <label>Exit Grace (s) <input type="number" id="roi-exit-grace" step="0.5" min="0.0" max="30.0" value="1.5" /></label>
+                <label>Debounce Frames <input type="number" id="roi-debounce" step="1" min="1" max="60" value="3" /></label>
+                <label>Exit Grace (s) <input type="number" id="roi-exit-grace" step="0.1" min="0.0" max="60.0" value="1.5" /></label>
               </div>
               <div class="form-group">
                 <span class="field-label">Target Classes</span>
@@ -335,16 +335,16 @@
             <label>
               <span class="label-row">
                 Confidence Threshold
-                <span class="tip" tabindex="0" data-tip="Ngưỡng tin cậy YOLO tối thiểu (0.10–0.95) để khởi tạo đối tượng mới. Khuyên dùng: 0.42. Giảm 0.30–0.35 nếu camera xa/mờ; tăng 0.50–0.65 để lọc nhiễu tối đa.">?</span>
+                <span class="tip" tabindex="0" data-tip="Minimum YOLO score (0.05-0.95) to confirm a new object. Recommended: 0.42. Lower to 0.30-0.35 for distant/blurry views; raise to 0.50-0.65 to cut false positives.">?</span>
               </span>
-              <input type="number" id="cam-conf" step="0.05" min="0.1" max="0.95" value="0.42" />
+              <input type="number" id="cam-conf" step="0.01" min="0.05" max="0.95" value="0.42" />
             </label>
             <label>
               <span class="label-row">
                 Target FPS
-                <span class="tip tip-right" tabindex="0" data-tip="Số khung hình/giây tối đa AI phân tích cho camera này (1–60 FPS). Khi chạy nhiều camera cùng lúc nên đặt 8–15 FPS để tránh nghẽn GPU/CPU.">?</span>
+                <span class="tip tip-right" tabindex="0" data-tip="Maximum AI inference rate per second for this camera (1-60 FPS). Use 8-15 FPS when running 4+ cameras concurrently to avoid GPU/CPU queuing.">?</span>
               </span>
-              <input type="number" id="cam-fps" step="1" min="1" max="60" value="15" />
+              <input type="number" id="cam-fps" step="0.5" min="1" max="60" value="15" />
             </label>
           </div>
           <div class="modal-footer">
@@ -371,7 +371,7 @@
           <label>
             <span class="label-row">
               Camera Name (optional, single file)
-              <span class="tip" tabindex="0" data-tip="Tên hiển thị cho camera khi upload 1 file. Nếu bỏ trống, hệ thống tự đặt theo tên file video.">?</span>
+              <span class="tip" tabindex="0" data-tip="Display name for the camera when uploading a single file. Leave blank to derive the name automatically from the video filename.">?</span>
             </span>
             <input type="text" id="upload-cam-name" placeholder="e.g. Gate Camera" />
           </label>
@@ -379,23 +379,23 @@
             <label>
               <span class="label-row">
                 Confidence
-                <span class="tip" tabindex="0" data-tip="Ngưỡng tin cậy tối thiểu để tạo đối tượng mới (0.10–0.95). Khuyên dùng 0.42 (lọc nhiễu tốt, vẫn bắt người/xe rõ). Giảm 0.30–0.35 nếu cảnh mờ/xa; tăng 0.50–0.65 để giảm báo giả.">?</span>
+                <span class="tip" tabindex="0" data-tip="Minimum YOLO score (0.05-0.95) to confirm a new object. Recommended: 0.42. Lower to 0.30-0.35 for distant/blurry scenes; raise to 0.50-0.65 for stricter filtering.">?</span>
               </span>
-              <input type="number" id="upload-conf" step="0.05" min="0.1" max="0.95" value="0.42" />
+              <input type="number" id="upload-conf" step="0.01" min="0.05" max="0.95" value="0.42" />
             </label>
             <label>
               <span class="label-row">
                 Target FPS
-                <span class="tip tip-right" tabindex="0" data-tip="Tốc độ xử lý AI tối đa cho video này (1–60 khung hình/giây). Mặc định 15 FPS; nếu chạy 4–5 camera song song nên để 8–10 FPS.">?</span>
+                <span class="tip tip-right" tabindex="0" data-tip="Maximum AI processing rate for this stream (1-60 FPS). Default is 15 FPS; use 8-10 FPS when running 4-5 streams concurrently.">?</span>
               </span>
-              <input type="number" id="upload-fps" step="1" min="1" max="60" value="15" />
+              <input type="number" id="upload-fps" step="0.5" min="1" max="60" value="15" />
             </label>
           </div>
           <label class="inline-label">
             <input type="checkbox" id="upload-auto-cam" checked style="width:auto" />
             <span class="label-row">
               Auto-publish RTSP &amp; register camera immediately
-              <span class="tip" tabindex="0" data-tip="Bật để tự phát lặp video thành luồng RTSP local (rtsp://127.0.0.1:8554/...) và thêm ngay vào Live Monitor. Tắt nếu chỉ muốn lưu vào thư viện video.">?</span>
+              <span class="tip" tabindex="0" data-tip="Automatically loop this video as a local RTSP stream (rtsp://127.0.0.1:8554/...) and add it to Live Monitor. Uncheck to store in the video library only.">?</span>
             </span>
           </label>
           <div class="muted small" id="upload-status"></div>
