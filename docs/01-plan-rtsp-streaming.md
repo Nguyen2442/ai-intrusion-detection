@@ -26,6 +26,7 @@
 - Unit/Integration test khởi động MediaMTX + FFmpeg loop với 1 video mẫu (VD: `factory1.mp4`), xác nhận `RtspFrameGrabber` nhận được frame đúng kích thước trong < 3s, `frame_number` tăng đều, và stop sạch không để lại process zombie.
 
 ## Tham chiếu triển khai & Kiểm chứng
-- Modules: [`src/intrusion/streaming/rtsp_simulator.py`](../src/intrusion/streaming/rtsp_simulator.py), [`src/intrusion/streaming/frame_grabber.py`](../src/intrusion/streaming/frame_grabber.py), [`configs/mediamtx.yml`](../configs/mediamtx.yml), [`scripts/run_rtsp_sim.py`](../scripts/run_rtsp_sim.py).
+- Modules: [`src/intrusion/streaming/rtsp_simulator.py`](../src/intrusion/streaming/rtsp_simulator.py), [`src/intrusion/streaming/frame_grabber.py`](../src/intrusion/streaming/frame_grabber.py), [`src/intrusion/api/routes_videos.py`](../src/intrusion/api/routes_videos.py), [`configs/mediamtx.yml`](../configs/mediamtx.yml), [`scripts/run_rtsp_sim.py`](../scripts/run_rtsp_sim.py).
+- Hỗ trợ không cần video đặt sẵn: `RtspSimulatorService` quét đồng thời `uploads_dir` (`data/videos/`) và `video_dir` (`Video_BE/b2_zone/` hoặc `--video-dir`), hỗ trợ `.mp4/.mov/.avi/.mkv`, bật/tắt từng luồng (`start_stream` / `stop_stream`), và cho phép client upload trực tiếp qua `POST /api/v1/videos/upload` (stream chunked vào disk, kiểm tra khung hình bằng OpenCV, tự publish RTSP & đăng ký camera).
 - Tối ưu bổ sung: `RtspFrameGrabber` hỗ trợ `max_retrieve_fps` (gọi `cap.grab()` liên tục để xả TCP buffer và chỉ `cap.retrieve()` khi cần chuyển YUV$\rightarrow$BGR), đồng thời cô lập `OPENCV_FFMPEG_CAPTURE_OPTIONS` riêng cho RTSP URL.
-- Tests: `test_rtsp_simulator_and_frame_grabber_live_loop` trong [`tests/test_streaming_and_ai.py`](../tests/test_streaming_and_ai.py).
+- Tests: `test_rtsp_simulator_and_frame_grabber_live_loop` trong [`tests/test_streaming_and_ai.py`](../tests/test_streaming_and_ai.py) và [`tests/test_videos_upload.py`](../tests/test_videos_upload.py).

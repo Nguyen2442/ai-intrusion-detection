@@ -22,6 +22,7 @@
       </nav>
 
       <div class="topbar-actions">
+        <button class="btn btn-secondary" id="btn-upload-video">+ Upload Video</button>
         <button class="btn btn-secondary" id="btn-demo">Load Demo Streams</button>
         <button class="btn btn-primary" id="btn-add-cam">+ Add Camera</button>
       </div>
@@ -58,8 +59,17 @@
             </div>
             <div class="camera-grid" id="camera-grid"></div>
             <div class="empty-state hidden" id="live-empty">
-              <p>No cameras registered yet.</p>
-              <p class="muted">Click <strong>Load Demo Streams</strong> to launch local RTSP test cameras or <strong>+ Add Camera</strong> to connect an RTSP feed.</p>
+              <h3>No cameras configured yet</h3>
+              <p class="muted">Drop a local surveillance video below to auto-publish it as an RTSP camera, or connect an existing RTSP stream.</p>
+              <div class="dropzone mt-12" id="dropzone-empty">
+                <input type="file" id="empty-file-input" class="hidden" accept=".mp4,.mov,.avi,.mkv" multiple />
+                <div><strong>Drop .mp4 / .mov / .avi / .mkv here</strong> or <span class="link-accent">browse files</span></div>
+                <div class="muted small">Automatically converts to a local RTSP loop stream &amp; creates a live camera</div>
+              </div>
+              <div class="empty-actions mt-12">
+                <button class="btn btn-primary" id="btn-empty-add-cam">+ Connect RTSP URL</button>
+                <button class="btn btn-secondary" id="btn-empty-demo">Load Local Demo Folder</button>
+              </div>
             </div>
           </div>
 
@@ -250,13 +260,14 @@
         <div class="split-grid">
           <div class="card">
             <div class="panel-header">
-              <h3>Local RTSP Simulator (MediaMTX + FFmpeg)</h3>
+              <h3>Video Library &amp; RTSP Simulator</h3>
               <div class="section-controls">
-                <button class="btn btn-xs btn-primary" id="btn-sim-start">Start Streams</button>
-                <button class="btn btn-xs btn-secondary" id="btn-sim-stop">Stop Streams</button>
+                <button class="btn btn-xs btn-primary" id="btn-lib-upload">+ Upload Video</button>
+                <button class="btn btn-xs btn-secondary" id="btn-sim-start">Start All</button>
+                <button class="btn btn-xs btn-secondary" id="btn-sim-stop">Stop All</button>
               </div>
             </div>
-            <div id="sim-status-body" class="muted">Loading simulator status...</div>
+            <div id="sim-status-body" class="muted">Loading video library...</div>
           </div>
 
           <div class="card">
@@ -318,6 +329,7 @@
               <button type="button" class="btn btn-secondary" id="btn-probe-url">Probe</button>
             </div>
           </label>
+          <div class="quick-streams hidden" id="quick-streams"></div>
           <div class="muted small" id="probe-result"></div>
           <div class="form-row two">
             <label>Confidence Threshold <input type="number" id="cam-conf" step="0.05" min="0.1" max="0.95" value="0.42" /></label>
@@ -326,6 +338,37 @@
           <div class="modal-footer">
             <button type="button" class="btn btn-ghost" data-close="modal-camera">Cancel</button>
             <button type="submit" class="btn btn-primary" id="btn-save-camera">Register Camera</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL: UPLOAD VIDEO -->
+    <div class="modal-backdrop hidden" id="modal-upload">
+      <div class="modal">
+        <div class="modal-header">
+          <h3>Upload Video to RTSP Stream</h3>
+          <button class="btn btn-xs btn-ghost" data-close="modal-upload">✕</button>
+        </div>
+        <form id="form-upload-video" class="modal-body">
+          <div class="dropzone" id="dropzone-modal">
+            <input type="file" id="upload-file-input" class="hidden" accept=".mp4,.mov,.avi,.mkv" multiple />
+            <div id="upload-drop-label"><strong>Drop video file(s) here</strong> or <span class="link-accent">click to select</span></div>
+            <div class="muted small">.mp4, .mov, .avi, .mkv (looped automatically over local RTSP)</div>
+          </div>
+          <label>Camera Name (optional, single file) <input type="text" id="upload-cam-name" placeholder="e.g. Gate Camera" /></label>
+          <div class="form-row two">
+            <label>Confidence <input type="number" id="upload-conf" step="0.05" min="0.1" max="0.95" value="0.42" /></label>
+            <label>Target FPS <input type="number" id="upload-fps" step="1" min="1" max="60" value="15" /></label>
+          </div>
+          <label class="inline-label">
+            <input type="checkbox" id="upload-auto-cam" checked style="width:auto" />
+            Auto-publish RTSP &amp; register camera immediately
+          </label>
+          <div class="muted small" id="upload-status"></div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-close="modal-upload">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="btn-submit-upload">Upload &amp; Start</button>
           </div>
         </form>
       </div>

@@ -18,6 +18,7 @@ from intrusion.api.routes_cameras import router as cameras_router
 from intrusion.api.routes_events import router as events_router
 from intrusion.api.routes_metrics import router as metrics_router
 from intrusion.api.routes_streams import router as streams_router
+from intrusion.api.routes_videos import router as videos_router
 from intrusion.api.ws import router as ws_router
 from intrusion.config import AppSettings
 from intrusion.engine.pipeline import PipelineManager
@@ -68,7 +69,7 @@ def create_app(
             mjpeg_quality=cfg.mjpeg_jpeg_quality,
         )
         rtsp_sim = RtspSimulatorService(
-            video_dir=cfg.video_dir,
+            video_dir=[cfg.uploads_dir, cfg.video_dir],
             mediamtx_config=cfg.mediamtx_config,
             rtsp_host=cfg.rtsp_host,
             rtsp_port=cfg.rtsp_port,
@@ -111,6 +112,7 @@ def create_app(
     app.include_router(cameras_router)
     app.include_router(events_router)
     app.include_router(streams_router)
+    app.include_router(videos_router)
     app.include_router(metrics_router)
     app.include_router(ws_router)
 
@@ -140,12 +142,14 @@ def run_cli() -> None:
     parser.add_argument("--port", type=int, default=settings.port)
     parser.add_argument("--device", default=settings.yolo_device)
     parser.add_argument("--model", default=settings.yolo_model)
+    parser.add_argument("--video-dir", type=Path, default=settings.video_dir)
     args = parser.parse_args()
 
     settings.host = args.host
     settings.port = args.port
     settings.yolo_device = args.device
     settings.yolo_model = args.model
+    settings.video_dir = args.video_dir
 
     uvicorn.run(
         create_app(settings),

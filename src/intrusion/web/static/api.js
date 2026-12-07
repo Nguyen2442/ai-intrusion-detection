@@ -58,4 +58,24 @@ export const api = {
   simulatorStatus: () => request("/api/v1/simulator/status"),
   simulatorStart: () => request("/api/v1/simulator/start", { method: "POST" }),
   simulatorStop: () => request("/api/v1/simulator/stop", { method: "POST" }),
+  listVideos: () => request("/api/v1/videos"),
+  startVideo: (streamName) => request(`/api/v1/videos/${encodeURIComponent(streamName)}/start`, { method: "POST" }),
+  stopVideo: (streamName) => request(`/api/v1/videos/${encodeURIComponent(streamName)}/stop`, { method: "POST" }),
+  deleteVideo: (streamName) => request(`/api/v1/videos/${encodeURIComponent(streamName)}`, { method: "DELETE" }),
+  uploadVideo: async (file, opts = {}) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("auto_stream", String(opts.auto_stream ?? true));
+    form.append("auto_register_camera", String(opts.auto_register_camera ?? true));
+    if (opts.camera_name) form.append("camera_name", opts.camera_name);
+    if (opts.target_fps != null) form.append("target_fps", String(opts.target_fps));
+    if (opts.confidence_threshold != null) form.append("confidence_threshold", String(opts.confidence_threshold));
+    const resp = await fetch("/api/v1/videos/upload", { method: "POST", body: form });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) {
+      const msg = (data && data.detail) || `HTTP ${resp.status}`;
+      throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+    }
+    return data;
+  },
 };

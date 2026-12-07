@@ -512,30 +512,73 @@ function openCaptureModal(ev) {
 
 async function refreshSimulator() {
   try {
-    const data = await api.simulatorStatus();
+    const data = await api.listVideos();
     const box = $("sim-status-body");
-    if (!data.streams || data.streams.length === 0) {
-      box.innerHTML = `<p class="muted">Simulator stopped. Found ${data.available_videos.length} local video(s): <span class="mono">${escapeHtml(data.available_videos.join(", "))}</span></p>`;
+    if (!data.items || data.items.length === 0) {
+      box.innerHTML = `<p class="muted">No local or uploaded videos found. Click <strong>+ Upload Video</strong> above to add any .mp4/.mov/.avi/.mkv file.</p>`;
       return;
     }
     box.innerHTML = `
-      <table class="data-table">
-        <thead><tr><th>Source</th><th>RTSP URL</th><th>Codec</th><th>State</th></tr></thead>
-        <tbody>
-          ${data.streams
-            .map(
-              (s) => `
-              <tr>
-                <td class="mono">${escapeHtml(s.source_file)}</td>
-                <td class="mono">${escapeHtml(s.rtsp_url)}</td>
-                <td class="mono">${escapeHtml(s.codec)}</td>
-                <td><span class="badge ${s.running ? "online" : "offline"}">${s.running ? "STREAMING" : "DOWN"}</span></td>
-              </tr>`
-            )
-            .join("")}
-        </tbody>
-      </table>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>File</th><th>Source</th><th>Size</th><th>RTSP URL</th><th>State</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${data.items
+              .map(
+                (v) => `
+                <tr>
+                  <td class="mono">${escapeHtml(v.filename)}</td>
+                  <td><span class="badge">${v.source === "uploaded" ? "uploaded" : "local"}</span></td>
+                  <td class="mono">${Number(v.size_mb).toFixed(1)} MB</td>
+                  <td class="mono">${escapeHtml(v.rtsp_url)}</td>
+                  <td><span class="badge ${v.running ? "online" : "offline"}">${v.running ? "STREAMING" : "IDLE"}</span></td>
+                  <td class="section-controls">
+                    <button class="btn btn-xs btn-secondary" data-vid-toggle="${escapeHtml(v.stream_name)}" data-vid-running="${v.running}">${v.running ? "Stop" : "Start"}</button>
+                    <button class="btn btn-xs btn-secondary" data-vid-add-cam="${escapeHtml(v.stream_name)}" data-vid-url="${escapeHtml(v.rtsp_url)}">+ Camera</button>
+                    ${v.deletable ? `<button class="btn btn-xs btn-danger" data-vid-del="${escapeHtml(v.stream_name)}">Delete</button>` : ""}
+                  </td>
+                </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>
     `;
+
+    box.querySelectorAll("[data-vid-toggle]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const name = btn.dataset.vidToggle;
+        const isRunning = btn.dataset.vidRunning === "true";
+        try {
+          if (isRunning) await api.stopVideo(name);
+          else await api.startVideo(name);
+          await refreshSimulator();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+    });
+
+    box.querySelectorAll("[data-vid-add-cam]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await openCameraModal(null);
+        $("cam-id").value = `cam_${btn.dataset.vidAddCam}`.slice(0, 64);
+        $("cam-name").value = btn.dataset.vidAddCam.replaceAll("_", " ");
+        $("cam-url").value = btn.dataset.vidUrl;
+      });
+    });
+
+    box.querySelectorAll("[data-vid-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await api.deleteVideo(btn.dataset.vidDel);
+          showToast(`Deleted uploaded video ${btn.dataset.vidDel}`, "success");
+          await refreshSimulator();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+    });
   } catch (err) {
     $("sim-status-body").textContent = err.message;
   }
@@ -701,7 +744,7 @@ function connectWebSocket() {
   };
 }
 
-function openCameraModal(existingCam = null) {
+async function openCameraModal(existingCam = null) {
   state.editingCameraId = existingCam ? existingCam.id : null;
   $("probe-result").textContent = "";
   $("modal-camera-title").textContent = existingCam ? `Edit Camera: ${existingCam.id}` : "Register RTSP Camera";
@@ -712,7 +755,72 @@ function openCameraModal(existingCam = null) {
   $("cam-url").value = existingCam ? existingCam.rtsp_url : "";
   $("cam-conf").value = existingCam ? existingCam.confidence_threshold : 0.42;
   $("cam-fps").value = existingCam ? existingCam.target_fps : 15;
+
+  const quick = $("quick-streams");
+  quick.innerHTML = "";
+  quick.classList.add("hidden");
+  if (!existingCam) {
+    try {
+      const vids = await api.listVideos();
+      if (vids.items && vids.items.length > 0) {
+        quick.classList.remove("hidden");
+        quick.innerHTML =
+          `<span class="muted small">Local RTSP:</span>` +
+          vids.items
+            .map(
+              (v) =>
+                `<button type="button" class="chip-btn mono" data-pick-url="${escapeHtml(v.rtsp_url)}" data-pick-name="${escapeHtml(v.stream_name)}">${escapeHtml(v.stream_name)}</button>`
+            )
+            .join("");
+        quick.querySelectorAll("[data-pick-url]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            $("cam-url").value = btn.dataset.pickUrl;
+            if (!$("cam-id").value) $("cam-id").value = `cam_${btn.dataset.pickName}`.slice(0, 64);
+            if (!$("cam-name").value) $("cam-name").value = btn.dataset.pickName.replaceAll("_", " ");
+          });
+        });
+      }
+    } catch {
+      // Optional quick-fill helper
+    }
+  }
   $("modal-camera").classList.remove("hidden");
+}
+
+let pendingUploadFiles = [];
+
+function wireDropzone(dropzoneEl, fileInputEl, onFiles) {
+  dropzoneEl.addEventListener("click", () => fileInputEl.click());
+  dropzoneEl.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropzoneEl.classList.add("dragover");
+  });
+  dropzoneEl.addEventListener("dragleave", () => dropzoneEl.classList.remove("dragover"));
+  dropzoneEl.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropzoneEl.classList.remove("dragover");
+    if (e.dataTransfer?.files?.length) onFiles(Array.from(e.dataTransfer.files));
+  });
+  fileInputEl.addEventListener("change", () => {
+    if (fileInputEl.files?.length) onFiles(Array.from(fileInputEl.files));
+    fileInputEl.value = "";
+  });
+}
+
+async function handleBatchVideoUpload(files, opts = {}) {
+  const statusEl = $("upload-status");
+  let uploadedCount = 0;
+  for (const file of files) {
+    if (statusEl) statusEl.textContent = `Uploading ${file.name} (${uploadedCount + 1}/${files.length})...`;
+    const res = await api.uploadVideo(file, {
+      ...opts,
+      camera_name: files.length === 1 ? opts.camera_name : undefined,
+    });
+    uploadedCount += 1;
+    showToast(`Uploaded "${res.video.filename}" -> ${res.video.rtsp_url}`, "success");
+  }
+  await loadCameras();
+  if (state.activeTab === "cameras") await refreshSimulator();
 }
 
 function initBindings() {
@@ -738,19 +846,75 @@ function initBindings() {
     renderAlertFeed();
   });
 
-  $("btn-demo").addEventListener("click", async () => {
+  const triggerDemo = async () => {
     const btn = $("btn-demo");
     btn.disabled = true;
     btn.textContent = "Starting...";
     try {
       await api.loadDemoPreset();
-      showToast("Demo RTSP streams and 5 cameras started", "success");
+      showToast("Demo RTSP streams and cameras started", "success");
       await loadCameras();
     } catch (err) {
       showToast(`Demo load failed: ${err.message}`, "error");
     } finally {
       btn.disabled = false;
       btn.textContent = "Load Demo Streams";
+    }
+  };
+
+  $("btn-demo").addEventListener("click", triggerDemo);
+  $("btn-empty-demo").addEventListener("click", triggerDemo);
+  $("btn-empty-add-cam").addEventListener("click", () => openCameraModal(null));
+
+  const openUploadModal = () => {
+    pendingUploadFiles = [];
+    $("upload-drop-label").innerHTML =
+      `<strong>Drop video file(s) here</strong> or <span class="link-accent">click to select</span>`;
+    $("upload-cam-name").value = "";
+    $("upload-status").textContent = "";
+    $("modal-upload").classList.remove("hidden");
+  };
+
+  $("btn-upload-video").addEventListener("click", openUploadModal);
+  $("btn-lib-upload").addEventListener("click", openUploadModal);
+
+  wireDropzone($("dropzone-empty"), $("empty-file-input"), async (files) => {
+    try {
+      showToast(`Uploading ${files.length} video(s) & starting RTSP...`);
+      await handleBatchVideoUpload(files, { auto_stream: true, auto_register_camera: true });
+    } catch (err) {
+      showToast(`Upload failed: ${err.message}`, "error");
+    }
+  });
+
+  wireDropzone($("dropzone-modal"), $("upload-file-input"), (files) => {
+    pendingUploadFiles = files;
+    $("upload-drop-label").textContent =
+      files.length === 1 ? `Selected: ${files[0].name}` : `Selected ${files.length} video files`;
+  });
+
+  $("form-upload-video").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (pendingUploadFiles.length === 0) {
+      showToast("Please select or drop at least one video file", "error");
+      return;
+    }
+    const submitBtn = $("btn-submit-upload");
+    submitBtn.disabled = true;
+    try {
+      await handleBatchVideoUpload(pendingUploadFiles, {
+        auto_stream: true,
+        auto_register_camera: $("upload-auto-cam").checked,
+        camera_name: $("upload-cam-name").value.trim() || undefined,
+        confidence_threshold: Number($("upload-conf").value),
+        target_fps: Number($("upload-fps").value),
+      });
+      $("modal-upload").classList.add("hidden");
+    } catch (err) {
+      $("upload-status").textContent = `Error: ${err.message}`;
+      showToast(err.message, "error");
+    } finally {
+      submitBtn.disabled = false;
     }
   });
 

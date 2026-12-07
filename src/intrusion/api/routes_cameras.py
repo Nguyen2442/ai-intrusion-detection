@@ -101,18 +101,46 @@ async def load_demo_preset(
     container: ContainerDep,
     start_simulator: bool = True,
 ) -> list[CameraView]:
-    """Start local RTSP streams (if videos exist) and upsert the 5 sample cameras + RoIs."""
+    """Start local RTSP streams (if videos exist) and upsert matching preset cameras + RoIs."""
     cfg_path = container.settings.cameras_config
     if not cfg_path.exists():
         raise HTTPException(status_code=404, detail=f"Preset config {cfg_path} not found")
 
-    if start_simulator and container.rtsp_sim.discover_videos():
+    discovered = container.rtsp_sim.discover_videos()
+    if not discovered:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "No video files found in local directories. "
+                "Upload a video via the UI ('Upload Video') or POST /api/v1/videos/upload, "
+                "or pass --video-dir /path/to/videos."
+            ),
+        )
+
+    if start_simulator:
         await asyncio.to_thread(container.rtsp_sim.start_all)
 
+    available_stems = {p.stem for p in discovered}
     raw = load_yaml_config(cfg_path)
     items = [CameraCreate.model_validate(c) for c in raw.get("cameras", [])]
+    matched_items = [
+        item for item in items if item.rtsp_url.rsplit("/", 1)[-1] in available_stems
+    ]
+    if not matched_items:
+        # Fallback: auto-register discovered uploaded/local videos cleanly
+        matched_items = [
+            CameraCreate(
+                id=f"cam_{p.stem}"[:64],
+                name=p.stem.replace("_", " ").title(),
+                rtsp_url=f"rtsp://{container.settings.rtsp_host}:{container.settings.rtsp_port}/{p.stem}",
+                enabled=True,
+                target_fps=8.0,
+            )
+            for p in discovered
+        ]
+
     views: list[CameraView] = []
-    for item in items:
+    for item in matched_items:
         cam = await container.camera_repo.upsert(item)
         container.pipeline.sync_camera(cam, auto_start=container.settings.auto_start_workers)
         views.append(await container.build_camera_view(cam))

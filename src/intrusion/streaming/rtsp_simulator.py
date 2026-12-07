@@ -1,4 +1,4 @@
-"""Local MP4-to-RTSP loop simulator powered by MediaMTX and FFmpeg."""
+"""Local video-to-RTSP loop simulator powered by MediaMTX and FFmpeg."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+SUPPORTED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv"}
 
 
 @dataclass
@@ -73,17 +75,20 @@ def _probe_video_codec(ffprobe_bin: str, video_path: Path) -> str:
 
 
 class RtspSimulatorService:
-    """Manages MediaMTX RTSP broker and FFmpeg infinite-loop publishers for local MP4 files."""
+    """Manages MediaMTX RTSP broker and FFmpeg infinite-loop publishers for local videos."""
 
     def __init__(
         self,
-        video_dir: Path,
+        video_dir: Path | list[Path],
         mediamtx_config: Path,
         *,
         rtsp_host: str = "127.0.0.1",
         rtsp_port: int = 8554,
     ) -> None:
-        self.video_dir = video_dir
+        self.video_dirs: list[Path] = (
+            list(video_dir) if isinstance(video_dir, (list, tuple)) else [video_dir]
+        )
+        self.video_dir: Path = self.video_dirs[0]
         self.mediamtx_config = mediamtx_config
         self.rtsp_host = rtsp_host
         self.rtsp_port = rtsp_port
@@ -104,10 +109,15 @@ class RtspSimulatorService:
             )
 
     def discover_videos(self) -> list[Path]:
-        """Find all MP4 videos inside the configured video directory."""
-        if not self.video_dir.exists():
-            return []
-        return sorted(p for p in self.video_dir.iterdir() if p.is_file() and p.suffix.lower() == ".mp4")
+        """Find all supported video files across configured directories, deduplicated by stem."""
+        found: dict[str, Path] = {}
+        for directory in self.video_dirs:
+            if not directory.exists():
+                continue
+            for p in sorted(directory.iterdir()):
+                if p.is_file() and p.suffix.lower() in SUPPORTED_VIDEO_EXTENSIONS:
+                    found.setdefault(p.stem, p)
+        return sorted(found.values(), key=lambda p: p.name.lower())
 
     def _ensure_mediamtx(self) -> None:
         if _is_port_open(self.rtsp_host, self.rtsp_port):
@@ -156,8 +166,6 @@ class RtspSimulatorService:
         if not ffmpeg_bin:
             raise RuntimeError("ffmpeg binary not found in PATH (install via brew install ffmpeg)")
 
-        # Force 1-second IDR GOP (-g 24, -bf 0) so RTSP clients join mid-loop in <2s
-        # instead of waiting 5-10s for sparse source keyframes. Use Apple Media Engine when available.
         if _has_videotoolbox(ffmpeg_bin):
             vcodec_args = [
                 "-c:v",
@@ -207,6 +215,71 @@ class RtspSimulatorService:
         ]
         return subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
+    def _start_video_locked(self, video: Path, ffprobe_bin: str) -> StreamProcessInfo:
+        name = video.stem
+        existing = self._streams.get(name)
+        if existing and existing.process and existing.process.poll() is None:
+            return existing
+        codec = _probe_video_codec(ffprobe_bin, video)
+        rtsp_url = f"rtsp://{self.rtsp_host}:{self.rtsp_port}/{name}"
+        info = StreamProcessInfo(
+            stream_name=name,
+            source_path=video,
+            rtsp_url=rtsp_url,
+            codec=codec,
+        )
+        info.process = self._spawn_ffmpeg(info)
+        self._streams[name] = info
+        logger.info("Publishing %s -> %s (codec=%s)", video.name, rtsp_url, codec)
+        return info
+
+    def _ensure_watchdog_locked(self) -> None:
+        if self._watchdog_thread is None or not self._watchdog_thread.is_alive():
+            self._watchdog_thread = threading.Thread(
+                target=self._watchdog_loop,
+                name="rtsp-sim-watchdog",
+                daemon=True,
+            )
+            self._watchdog_thread.start()
+
+    def start_stream(self, stream_name: str) -> dict:
+        """Start RTSP publishing for a single discovered video by stem or filename."""
+        videos = self.discover_videos()
+        match = next((v for v in videos if v.stem == stream_name or v.name == stream_name), None)
+        if match is None:
+            raise FileNotFoundError(f"Video '{stream_name}' not found in configured video dirs")
+
+        ffprobe_bin = shutil.which("ffprobe") or "ffprobe"
+        with self._lock:
+            self._stop_event.clear()
+            self._ensure_mediamtx()
+            info = self._start_video_locked(match, ffprobe_bin)
+            self._ensure_watchdog_locked()
+
+        time.sleep(0.5)
+        return {
+            "stream_name": info.stream_name,
+            "source_file": info.source_path.name,
+            "rtsp_url": info.rtsp_url,
+            "codec": info.codec,
+            "running": info.process is not None and info.process.poll() is None,
+            "restarts": info.restarts,
+        }
+
+    def stop_stream(self, stream_name: str) -> bool:
+        """Stop RTSP publishing for a single stream without halting other streams."""
+        with self._lock:
+            info = self._streams.pop(stream_name, None)
+        if info is None:
+            return False
+        if info.process is not None and info.process.poll() is None:
+            info.process.terminate()
+            with contextlib.suppress(Exception):
+                info.process.wait(timeout=2.0)
+            if info.process.poll() is None:
+                info.process.kill()
+        return True
+
     def start_all(self, only_names: list[str] | None = None) -> list[dict]:
         """Start MediaMTX (if needed) and FFmpeg infinite-loop RTSP streams for discovered videos."""
         videos = self.discover_videos()
@@ -215,40 +288,17 @@ class RtspSimulatorService:
             videos = [v for v in videos if v.stem in wanted or v.name in wanted]
 
         if not videos:
-            raise FileNotFoundError(f"No MP4 videos found in {self.video_dir}")
+            raise FileNotFoundError(f"No supported videos found in {self.video_dirs}")
 
         ffprobe_bin = shutil.which("ffprobe") or "ffprobe"
 
         with self._lock:
             self._stop_event.clear()
             self._ensure_mediamtx()
-
             for video in videos:
-                name = video.stem
-                existing = self._streams.get(name)
-                if existing and existing.process and existing.process.poll() is None:
-                    continue
-                codec = _probe_video_codec(ffprobe_bin, video)
-                rtsp_url = f"rtsp://{self.rtsp_host}:{self.rtsp_port}/{name}"
-                info = StreamProcessInfo(
-                    stream_name=name,
-                    source_path=video,
-                    rtsp_url=rtsp_url,
-                    codec=codec,
-                )
-                info.process = self._spawn_ffmpeg(info)
-                self._streams[name] = info
-                logger.info("Publishing %s -> %s (codec=%s)", video.name, rtsp_url, codec)
+                self._start_video_locked(video, ffprobe_bin)
+            self._ensure_watchdog_locked()
 
-            if self._watchdog_thread is None or not self._watchdog_thread.is_alive():
-                self._watchdog_thread = threading.Thread(
-                    target=self._watchdog_loop,
-                    name="rtsp-sim-watchdog",
-                    daemon=True,
-                )
-                self._watchdog_thread.start()
-
-        # Brief settle window so RTSP streams register in MediaMTX
         time.sleep(0.6)
         return self.status()
 
@@ -292,7 +342,7 @@ class RtspSimulatorService:
                 self._mediamtx_proc = None
 
     def status(self) -> list[dict]:
-        """Return live status of all managed local RTSP loop streams."""
+        """Return live status of active managed RTSP loop streams."""
         with self._lock:
             items = []
             for info in self._streams.values():
@@ -308,3 +358,33 @@ class RtspSimulatorService:
                     }
                 )
             return items
+
+    def list_videos_with_status(self, uploads_dir: Path | None = None) -> list[dict]:
+        """List all discovered videos (uploaded + local directories) with streaming state."""
+        uploads_resolved = uploads_dir.resolve() if uploads_dir else None
+        videos = self.discover_videos()
+        with self._lock:
+            active_map = dict(self._streams)
+
+        items: list[dict] = []
+        for path in videos:
+            stem = path.stem
+            info = active_map.get(stem)
+            running = bool(info and info.process is not None and info.process.poll() is None)
+            is_uploaded = bool(
+                uploads_resolved is not None and path.resolve().parent == uploads_resolved
+            )
+            items.append(
+                {
+                    "stream_name": stem,
+                    "filename": path.name,
+                    "source": "uploaded" if is_uploaded else "local_dir",
+                    "deletable": is_uploaded,
+                    "size_mb": round(path.stat().st_size / (1024 * 1024), 2),
+                    "rtsp_url": f"rtsp://{self.rtsp_host}:{self.rtsp_port}/{stem}",
+                    "running": running,
+                    "codec": info.codec if info else "unknown",
+                    "restarts": info.restarts if info else 0,
+                }
+            )
+        return items

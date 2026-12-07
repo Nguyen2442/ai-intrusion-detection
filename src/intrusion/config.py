@@ -25,8 +25,10 @@ class AppSettings(BaseSettings):
     data_dir: Path = Path("data")
     db_path: Path = Path("data/intrusion.db")
     captures_dir: Path = Path("data/captures")
+    uploads_dir: Path = Path("data/videos")
     video_dir: Path = Path("Video_BE/b2_zone")
     models_dir: Path = Path("models")
+    max_upload_size_mb: int = 500
     mediamtx_config: Path = Path("configs/mediamtx.yml")
     cameras_config: Path = Path("configs/cameras.example.yaml")
 
@@ -56,6 +58,7 @@ class AppSettings(BaseSettings):
         """Create required runtime directories if they do not exist."""
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.captures_dir.mkdir(parents=True, exist_ok=True)
+        self.uploads_dir.mkdir(parents=True, exist_ok=True)
         self.models_dir.mkdir(parents=True, exist_ok=True)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
 
