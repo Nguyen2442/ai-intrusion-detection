@@ -85,6 +85,28 @@ def test_camera_crud_roi_update_and_validation(client: TestClient) -> None:
     dup = client.post("/api/v1/cameras", json=payload)
     assert dup.status_code == 409
 
+    # Duplicate roi.id within the same camera returns 422
+    dup_roi = client.put(
+        "/api/v1/cameras/cam_gate_1/rois",
+        json={
+            "rois": [
+                {
+                    "id": "same_id",
+                    "name": "Zone A",
+                    "shape": "rectangle",
+                    "points": [[0.1, 0.1], [0.3, 0.3]],
+                },
+                {
+                    "id": "same_id",
+                    "name": "Zone B",
+                    "shape": "rectangle",
+                    "points": [[0.5, 0.5], [0.8, 0.8]],
+                },
+            ]
+        },
+    )
+    assert dup_roi.status_code == 422
+
     # Replace RoIs via dedicated endpoint
     put_roi = client.put(
         "/api/v1/cameras/cam_gate_1/rois",

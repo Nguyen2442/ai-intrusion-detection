@@ -27,7 +27,7 @@ async def mjpeg_stream(
         min_period = 1.0 / max(1.0, container.settings.mjpeg_fps)
         while True:
             jpeg_bytes, new_seq = await asyncio.to_thread(
-                worker.get_latest_jpeg, last_seq=last_seq, timeout=1.0
+                worker.get_latest_jpeg, last_seq=last_seq, timeout=0.35
             )
             if jpeg_bytes and new_seq != last_seq:
                 last_seq = new_seq

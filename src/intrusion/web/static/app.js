@@ -6,6 +6,8 @@ const state = {
   cameras: [],
   focusedCameraId: null,
   liveFeedTimers: new Map(),
+  liveFeedAborts: new Map(),
+  liveObjectUrls: new Map(),
   feedVersion: 0,
   alertFeed: [],
   roiDraftZones: [],
@@ -81,6 +83,14 @@ function unmountCameraFeeds() {
     clearTimeout(timer);
   }
   state.liveFeedTimers.clear();
+  for (const ctrl of state.liveFeedAborts.values()) {
+    ctrl.abort();
+  }
+  state.liveFeedAborts.clear();
+  for (const url of state.liveObjectUrls.values()) {
+    URL.revokeObjectURL(url);
+  }
+  state.liveObjectUrls.clear();
   document.querySelectorAll(".cam-feed-img").forEach((img) => {
     img.src = "";
   });
@@ -114,24 +124,35 @@ function mountCameraFeeds() {
       img.onerror = () => placeholder?.classList.remove("hidden");
       img.src = `/api/v1/streams/${encodeURIComponent(cam.id)}/mjpeg?v=${version}`;
     } else {
-      // Adaptive snapshot loop avoids Chrome's 6-connection HTTP/1.1 cap when >=4 cameras show concurrently
-      const pullNext = () => {
+      // Adaptive fetch->Blob->ObjectURL loop avoids Chrome's 6-connection cap and avoids double-fetch under no-store
+      const pullNext = async () => {
         if (state.activeTab !== "live" || state.feedVersion !== version) return;
-        const loader = new Image();
-        loader.onload = () => {
+        const ctrl = new AbortController();
+        state.liveFeedAborts.set(cam.id, ctrl);
+        try {
+          const resp = await fetch(`/api/v1/streams/${encodeURIComponent(cam.id)}/snapshot?t=${Date.now()}`, {
+            signal: ctrl.signal,
+            cache: "no-store",
+          });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const blob = await resp.blob();
           if (state.activeTab !== "live" || state.feedVersion !== version) return;
-          img.src = loader.src;
-          placeholder?.classList.add("hidden");
+          const nextUrl = URL.createObjectURL(blob);
+          const prevUrl = state.liveObjectUrls.get(cam.id);
+          img.onload = () => {
+            if (prevUrl) URL.revokeObjectURL(prevUrl);
+            placeholder?.classList.add("hidden");
+          };
+          state.liveObjectUrls.set(cam.id, nextUrl);
+          img.src = nextUrl;
           const t = setTimeout(pullNext, 100);
           state.liveFeedTimers.set(cam.id, t);
-        };
-        loader.onerror = () => {
-          if (state.activeTab !== "live" || state.feedVersion !== version) return;
+        } catch (err) {
+          if (err.name === "AbortError" || state.activeTab !== "live" || state.feedVersion !== version) return;
           placeholder?.classList.remove("hidden");
           const t = setTimeout(pullNext, 700);
           state.liveFeedTimers.set(cam.id, t);
-        };
-        loader.src = `/api/v1/streams/${encodeURIComponent(cam.id)}/snapshot?t=${Date.now()}`;
+        }
       };
       pullNext();
     }
@@ -200,7 +221,6 @@ function renderCameraGrid() {
       const cid = el.dataset.focusCam;
       state.focusedCameraId = state.focusedCameraId === cid ? null : cid;
       renderCameraGrid();
-      mountCameraFeeds();
     });
   });
 
@@ -807,6 +827,10 @@ function initBindings() {
     roiEditor.setMode("rectangle");
     $("btn-mode-rect").className = "btn btn-xs btn-primary";
     $("btn-mode-poly").className = "btn btn-xs btn-secondary";
+  });
+
+  $("btn-roi-undo").addEventListener("click", () => {
+    roiEditor.undoLastPoint();
   });
 
   $("btn-roi-finish").addEventListener("click", () => {

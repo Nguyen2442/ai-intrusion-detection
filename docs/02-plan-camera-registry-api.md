@@ -27,5 +27,5 @@ Cung cấp REST API chuẩn xác để đăng ký, quản lý địa chỉ RTSP,
 
 ## Tham chiếu triển khai & Kiểm chứng
 - Modules: [`src/intrusion/api/routes_cameras.py`](../src/intrusion/api/routes_cameras.py), [`src/intrusion/storage/repositories.py`](../src/intrusion/storage/repositories.py), [`src/intrusion/engine/pipeline.py`](../src/intrusion/engine/pipeline.py).
-- Hot-reload: `PUT /api/v1/cameras/{id}/rois` và `PATCH /api/v1/cameras/{id}` tự đồng bộ tên, RoI, và ngưỡng `confidence_threshold` của `ByteTrackTracker` mà không ngắt luồng RTSP khi URL không đổi.
+- Hot-reload: `PUT /api/v1/cameras/{id}/rois` và `PATCH /api/v1/cameras/{id}` tự đồng bộ tên, RoI, và ngưỡng `confidence_threshold` của `ByteTrackTracker` mà không ngắt luồng RTSP khi URL không đổi; kiểm tra không trùng `roi.id` (trả HTTP `422`).
 - Tests: `test_camera_crud_roi_update_and_validation` trong [`tests/test_api_cameras_events.py`](../tests/test_api_cameras_events.py).

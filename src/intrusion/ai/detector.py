@@ -73,7 +73,7 @@ class SharedYoloDetector:
             infer_img = cv2.resize(frame_bgr, (self.max_input_width, new_h), interpolation=cv2.INTER_LINEAR)
             scale_back = w / float(self.max_input_width)
 
-        with self._lock:
+        with self._lock, torch.inference_mode():
             results = self._model.predict(
                 infer_img,
                 device=self.device,

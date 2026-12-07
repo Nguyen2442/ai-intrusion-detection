@@ -68,6 +68,8 @@ class CameraWorker:
         self._state_lock = threading.Lock()
         self._frame_cond = threading.Condition()
         self._latest_jpeg: bytes | None = None
+        self._latest_jpeg_encoded_seq: int = 0
+        self._latest_annotated_seq: int = 0
         self._latest_raw_frame: np.ndarray | None = None
         self._latest_annotated_frame: np.ndarray | None = None
         self._latest_jpeg_seq: int = 0
@@ -139,10 +141,20 @@ class CameraWorker:
         """Wait for the next annotated JPEG frame newer than last_seq."""
         self._last_viewer_at = time.monotonic()
         with self._frame_cond:
-            if self._latest_jpeg is None and self._latest_annotated_frame is not None:
+            if (
+                self._latest_annotated_frame is not None
+                and self._latest_jpeg_encoded_seq < self._latest_annotated_seq
+            ):
                 self._latest_jpeg = _encode_jpeg(self._latest_annotated_frame, self.mjpeg_quality)
+                self._latest_jpeg_encoded_seq = self._latest_annotated_seq
             if self._latest_jpeg is None or self._latest_jpeg_seq <= last_seq:
                 self._frame_cond.wait(timeout=timeout)
+                if (
+                    self._latest_annotated_frame is not None
+                    and self._latest_jpeg_encoded_seq < self._latest_annotated_seq
+                ):
+                    self._latest_jpeg = _encode_jpeg(self._latest_annotated_frame, self.mjpeg_quality)
+                    self._latest_jpeg_encoded_seq = self._latest_annotated_seq
             return self._latest_jpeg, self._latest_jpeg_seq
 
     def get_raw_snapshot_jpeg(self) -> bytes | None:
@@ -215,16 +227,20 @@ class CameraWorker:
                     last_error=None,
                 )
 
-                annotated = draw_annotations(
-                    grabbed.frame_bgr,
-                    compiled_rois=self._fsm.compiled_rois,
-                    active_roi_ids=self._fsm.active_roi_ids(),
-                    tracked_objects=tracked,
-                    runtime=runtime_snapshot,
-                    camera_name=self.config.name,
-                )
+                viewer_active = (time.monotonic() - self._last_viewer_at) < 4.0
+                annotated = None
+                if viewer_active or events:
+                    annotated = draw_annotations(
+                        grabbed.frame_bgr,
+                        compiled_rois=self._fsm.compiled_rois,
+                        active_roi_ids=self._fsm.active_roi_ids(),
+                        tracked_objects=tracked,
+                        runtime=runtime_snapshot,
+                        camera_name=self.config.name,
+                    )
 
                 for ev in events:
+                    assert annotated is not None
                     ev_snap = stamp_event_snapshot(
                         annotated,
                         event_type=ev.event_type.value,
@@ -235,17 +251,24 @@ class CameraWorker:
                     )
                     self.event_bus.publish_from_thread(ev, snapshot_bgr=ev_snap)
 
-                viewer_active = (time.monotonic() - self._last_viewer_at) < 4.0
-                jpeg_bytes = _encode_jpeg(annotated, self.mjpeg_quality) if viewer_active else b""
+                jpeg_bytes = _encode_jpeg(annotated, self.mjpeg_quality) if (viewer_active and annotated is not None) else b""
 
-                with self._state_lock:
-                    self._runtime = runtime_snapshot
-                    self._latest_raw_frame = grabbed.frame_bgr
-                    self._latest_annotated_frame = annotated
                 with self._frame_cond:
+                    next_seq = self._latest_jpeg_seq + 1
+                    if annotated is not None:
+                        with self._state_lock:
+                            self._runtime = runtime_snapshot
+                            self._latest_raw_frame = grabbed.frame_bgr
+                            self._latest_annotated_frame = annotated
+                        self._latest_annotated_seq = next_seq
+                    else:
+                        with self._state_lock:
+                            self._runtime = runtime_snapshot
+                            self._latest_raw_frame = grabbed.frame_bgr
                     if jpeg_bytes:
                         self._latest_jpeg = jpeg_bytes
-                    self._latest_jpeg_seq += 1
+                        self._latest_jpeg_encoded_seq = next_seq
+                    self._latest_jpeg_seq = next_seq
                     self._frame_cond.notify_all()
 
             except Exception as exc:

@@ -60,6 +60,13 @@ export class RoiCanvasEditor {
     this.render();
   }
 
+  undoLastPoint() {
+    if (this.draftPoints.length === 0) return;
+    this.draftPoints.pop();
+    this.onDraftPointsChange?.(this.draftPoints);
+    this.render();
+  }
+
   loadSnapshot(url) {
     return new Promise((resolve) => {
       const img = new Image();

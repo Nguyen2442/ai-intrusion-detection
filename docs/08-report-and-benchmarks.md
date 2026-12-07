@@ -136,4 +136,8 @@ Chạy đồng thời **MediaMTX + 5 FFmpeg loop RTSP publishers + 5 RTSP Frame 
 | Phiên bản tối ưu | Active Cameras | Total Inference FPS | Avg Latency (gồm chờ lock + decode) | CPU % | Process RSS (MB) | MPS Alloc (MB) | Sự kiện phát sinh |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | Trước tối ưu (`1080p` raw + full-frame encode) | 5 | 16.49 FPS (~3.3/cam) | 359.6 ms | 65.8% | 735.3 MB | 43.58 MB | 58 events |
-| **Sau tối ưu (`max_w=960`, cropped blend, lazy 960p MJPEG, `target_fps=8`)** | **5** | **25.58 FPS (~5.0/cam)** | **210.8 ms (-41%)** | **50.6% (-23%)** | 1079.8 MB | 46.40 MB | **62 events** (`ENTER=30, DWELL=9, EXIT=23`) |
+| **Sau tối ưu (`max_w=960`, `grab/retrieve` cap, lazy draw/960p MJPEG, `target_fps=8`)** | **5** | **25.58 FPS (~5.0/cam)** | **210.8 ms (-41%)** | **50.6% (-23%)** | 1079.8 MB | 46.40 MB | **62 events** (`ENTER=30, DWELL=9, EXIT=23`) |
+
+### 8.3. Các tối ưu bổ sung cho Backend & Frontend
+- **Backend**: Dùng `torch.inference_mode()`, bỏ qua vẽ OpenCV `draw_annotations` khi không có client đang xem live và không phát sinh sự kiện (tiết kiệm copy 1080p), theo dõi `_latest_annotated_seq` để ảnh đầu tiên sau khi quay lại tab Live luôn mới nhất, xác thực không trùng `roi.id` trả `422`, và giảm timeout thoát MJPEG xuống `0.35s`.
+- **Frontend**: Chuyển vòng lặp snapshot nhiều camera từ `<img src>` sang `fetch() + Blob + ObjectURL + AbortController` để loại bỏ hiện tượng double-request dưới `Cache-Control: no-store`, giải phóng memory ngay sau `onload`, và hủy request ngay lập tức khi đổi tab.

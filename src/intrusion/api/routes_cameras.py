@@ -7,7 +7,7 @@ from typing import Annotated, Any
 
 import yaml
 from fastapi import APIRouter, Body, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from intrusion.api.deps import ContainerDep
 from intrusion.config import load_yaml_config
@@ -36,6 +36,16 @@ class RoiListPayload(BaseModel):
     """Wrapper payload for replacing all RoIs on a camera."""
 
     rois: list[RoiConfig]
+
+    @field_validator("rois")
+    @classmethod
+    def _validate_unique_roi_ids(cls, rois: list[RoiConfig]) -> list[RoiConfig]:
+        seen: set[str] = set()
+        for roi in rois:
+            if roi.id in seen:
+                raise ValueError(f"Duplicate roi.id '{roi.id}' within the same camera")
+            seen.add(roi.id)
+        return rois
 
 
 @router.get("/cameras", response_model=list[CameraView])
@@ -68,6 +78,45 @@ async def create_camera(
 
     container.pipeline.sync_camera(created, auto_start=container.settings.auto_start_workers)
     return await container.build_camera_view(created)
+
+
+@router.post("/cameras/probe-url", response_model=ProbeResult)
+async def probe_arbitrary_url(
+    payload: ProbeRequest,
+    container: ContainerDep,
+) -> ProbeResult:
+    """Probe a candidate RTSP stream URL before registering it."""
+    try:
+        validated_url = validate_stream_source(
+            payload.rtsp_url,
+            allow_file_sources=container.settings.allow_file_sources,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await asyncio.to_thread(probe_stream, validated_url, payload.timeout_sec)
+
+
+@router.post("/cameras/presets/demo", response_model=list[CameraView])
+async def load_demo_preset(
+    container: ContainerDep,
+    start_simulator: bool = True,
+) -> list[CameraView]:
+    """Start local RTSP streams (if videos exist) and upsert the 5 sample cameras + RoIs."""
+    cfg_path = container.settings.cameras_config
+    if not cfg_path.exists():
+        raise HTTPException(status_code=404, detail=f"Preset config {cfg_path} not found")
+
+    if start_simulator and container.rtsp_sim.discover_videos():
+        await asyncio.to_thread(container.rtsp_sim.start_all)
+
+    raw = load_yaml_config(cfg_path)
+    items = [CameraCreate.model_validate(c) for c in raw.get("cameras", [])]
+    views: list[CameraView] = []
+    for item in items:
+        cam = await container.camera_repo.upsert(item)
+        container.pipeline.sync_camera(cam, auto_start=container.settings.auto_start_workers)
+        views.append(await container.build_camera_view(cam))
+    return views
 
 
 @router.get("/cameras/{camera_id}", response_model=CameraView)
@@ -145,45 +194,6 @@ async def probe_registered_camera(
     if cam is None:
         raise HTTPException(status_code=404, detail=f"Camera '{camera_id}' not found")
     return await asyncio.to_thread(probe_stream, cam.rtsp_url, 4.0)
-
-
-@router.post("/cameras/probe-url", response_model=ProbeResult)
-async def probe_arbitrary_url(
-    payload: ProbeRequest,
-    container: ContainerDep,
-) -> ProbeResult:
-    """Probe a candidate RTSP stream URL before registering it."""
-    try:
-        validated_url = validate_stream_source(
-            payload.rtsp_url,
-            allow_file_sources=container.settings.allow_file_sources,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return await asyncio.to_thread(probe_stream, validated_url, payload.timeout_sec)
-
-
-@router.post("/cameras/presets/demo", response_model=list[CameraView])
-async def load_demo_preset(
-    container: ContainerDep,
-    start_simulator: bool = True,
-) -> list[CameraView]:
-    """Start local RTSP streams (if videos exist) and upsert the 5 sample cameras + RoIs."""
-    cfg_path = container.settings.cameras_config
-    if not cfg_path.exists():
-        raise HTTPException(status_code=404, detail=f"Preset config {cfg_path} not found")
-
-    if start_simulator and container.rtsp_sim.discover_videos():
-        await asyncio.to_thread(container.rtsp_sim.start_all)
-
-    raw = load_yaml_config(cfg_path)
-    items = [CameraCreate.model_validate(c) for c in raw.get("cameras", [])]
-    views: list[CameraView] = []
-    for item in items:
-        cam = await container.camera_repo.upsert(item)
-        container.pipeline.sync_camera(cam, auto_start=container.settings.auto_start_workers)
-        views.append(await container.build_camera_view(cam))
-    return views
 
 
 @router.get("/config/export", response_model=ConfigExportPayload)

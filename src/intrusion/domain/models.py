@@ -161,6 +161,16 @@ class CameraCreate(BaseModel):
     target_fps: float = Field(default=15.0, ge=1.0, le=60.0)
     rois: list[RoiConfig] = Field(default_factory=list)
 
+    @field_validator("rois")
+    @classmethod
+    def _validate_unique_roi_ids(cls, rois: list[RoiConfig]) -> list[RoiConfig]:
+        seen: set[str] = set()
+        for roi in rois:
+            if roi.id in seen:
+                raise ValueError(f"Duplicate roi.id '{roi.id}' within the same camera")
+            seen.add(roi.id)
+        return rois
+
     @field_validator("id")
     @classmethod
     def _validate_id(cls, value: str) -> str:
@@ -178,6 +188,18 @@ class CameraUpdate(BaseModel):
     confidence_threshold: float | None = Field(default=None, ge=0.05, le=0.95)
     target_fps: float | None = Field(default=None, ge=1.0, le=60.0)
     rois: list[RoiConfig] | None = None
+
+    @field_validator("rois")
+    @classmethod
+    def _validate_unique_roi_ids(cls, rois: list[RoiConfig] | None) -> list[RoiConfig] | None:
+        if rois is None:
+            return None
+        seen: set[str] = set()
+        for roi in rois:
+            if roi.id in seen:
+                raise ValueError(f"Duplicate roi.id '{roi.id}' within the same camera")
+            seen.add(roi.id)
+        return rois
 
 
 class CameraConfig(BaseModel):
