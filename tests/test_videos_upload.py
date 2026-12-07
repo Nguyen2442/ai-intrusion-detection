@@ -108,3 +108,7 @@ def test_video_upload_validation_rtsp_publish_and_cleanup(tmp_path: Path) -> Non
         delete = client.delete("/api/v1/videos/Gate_Camera_1")
         assert delete.status_code == 204
         assert client.get("/api/v1/videos").json()["items"] == []
+
+        # 6. Verify upload modal tooltips are served in UI HTML
+        html = client.get("/").text
+        assert "upload-conf" in html and "data-tip=" in html

@@ -8,12 +8,14 @@ writeQueueSize: 512
 
 rtsp: yes
 rtspAddress: :8554
-rtspTransports: [tcp, udp]
+rtspTransports: [tcp]
 
 rtmp: no
 hls: no
 webrtc: no
 srt: no
+moq: no
+playback: no
 api: no
 metrics: no
 pprof: no

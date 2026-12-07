@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Annotated
 
@@ -26,12 +29,92 @@ def _sanitize_stream_stem(filename: str) -> str:
     return cleaned[:48] or "uploaded_cam"
 
 
+def _parse_fps(rate_str: str | None) -> float:
+    if not rate_str or rate_str == "0/0":
+        return 0.0
+    if "/" in rate_str:
+        num, den = rate_str.split("/", 1)
+        try:
+            d = float(den)
+            return round(float(num) / d, 2) if d > 0 else 0.0
+        except ValueError:
+            return 0.0
+    try:
+        return round(float(rate_str), 2)
+    except ValueError:
+        return 0.0
+
+
 def _validate_video_file(path: Path) -> tuple[int, int, float]:
+    """Validate uploaded video using ffprobe+ffmpeg (fallback to OpenCV)."""
+    ffprobe_bin = shutil.which("ffprobe")
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if ffprobe_bin and ffmpeg_bin:
+        try:
+            probe_out = subprocess.check_output(
+                [
+                    ffprobe_bin,
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "v:0",
+                    "-show_entries",
+                    "stream=width,height,avg_frame_rate,r_frame_rate",
+                    "-of",
+                    "json",
+                    str(path),
+                ],
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=8.0,
+            )
+            streams = json.loads(probe_out).get("streams", [])
+        except Exception as exc:
+            raise ValueError(f"Uploaded file is not a readable video stream: {exc}") from exc
+
+        if not streams:
+            raise ValueError("Uploaded file contains no video stream")
+
+        s0 = streams[0]
+        w = int(s0.get("width") or 0)
+        h = int(s0.get("height") or 0)
+        if w <= 0 or h <= 0:
+            raise ValueError("Uploaded video stream has invalid dimensions")
+
+        dec = subprocess.run(
+            [
+                ffmpeg_bin,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-i",
+                str(path),
+                "-frames:v",
+                "1",
+                "-f",
+                "null",
+                "-",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15.0,
+        )
+        if dec.returncode != 0:
+            detail = (dec.stderr or "").strip() or "ffmpeg failed to decode first frame"
+            raise ValueError(f"Uploaded video contains no decodable frames ({detail})")
+
+        fps = _parse_fps(s0.get("avg_frame_rate")) or _parse_fps(s0.get("r_frame_rate")) or 24.0
+        return w, h, fps
+
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         cap.release()
         raise ValueError("Uploaded file is not a readable video stream")
-    ok, frame = cap.read()
+    ok, frame = False, None
+    for _ in range(10):
+        ok, frame = cap.read()
+        if ok and frame is not None:
+            break
     fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
     cap.release()
     if not ok or frame is None:

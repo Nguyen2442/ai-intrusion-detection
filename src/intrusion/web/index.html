@@ -332,8 +332,20 @@
           <div class="quick-streams hidden" id="quick-streams"></div>
           <div class="muted small" id="probe-result"></div>
           <div class="form-row two">
-            <label>Confidence Threshold <input type="number" id="cam-conf" step="0.05" min="0.1" max="0.95" value="0.42" /></label>
-            <label>Target FPS <input type="number" id="cam-fps" step="1" min="1" max="60" value="15" /></label>
+            <label>
+              <span class="label-row">
+                Confidence Threshold
+                <span class="tip" tabindex="0" data-tip="Ngưỡng tin cậy YOLO tối thiểu (0.10–0.95) để khởi tạo đối tượng mới. Khuyên dùng: 0.42. Giảm 0.30–0.35 nếu camera xa/mờ; tăng 0.50–0.65 để lọc nhiễu tối đa.">?</span>
+              </span>
+              <input type="number" id="cam-conf" step="0.05" min="0.1" max="0.95" value="0.42" />
+            </label>
+            <label>
+              <span class="label-row">
+                Target FPS
+                <span class="tip tip-right" tabindex="0" data-tip="Số khung hình/giây tối đa AI phân tích cho camera này (1–60 FPS). Khi chạy nhiều camera cùng lúc nên đặt 8–15 FPS để tránh nghẽn GPU/CPU.">?</span>
+              </span>
+              <input type="number" id="cam-fps" step="1" min="1" max="60" value="15" />
+            </label>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-ghost" data-close="modal-camera">Cancel</button>
@@ -356,14 +368,35 @@
             <div id="upload-drop-label"><strong>Drop video file(s) here</strong> or <span class="link-accent">click to select</span></div>
             <div class="muted small">.mp4, .mov, .avi, .mkv (looped automatically over local RTSP)</div>
           </div>
-          <label>Camera Name (optional, single file) <input type="text" id="upload-cam-name" placeholder="e.g. Gate Camera" /></label>
+          <label>
+            <span class="label-row">
+              Camera Name (optional, single file)
+              <span class="tip" tabindex="0" data-tip="Tên hiển thị cho camera khi upload 1 file. Nếu bỏ trống, hệ thống tự đặt theo tên file video.">?</span>
+            </span>
+            <input type="text" id="upload-cam-name" placeholder="e.g. Gate Camera" />
+          </label>
           <div class="form-row two">
-            <label>Confidence <input type="number" id="upload-conf" step="0.05" min="0.1" max="0.95" value="0.42" /></label>
-            <label>Target FPS <input type="number" id="upload-fps" step="1" min="1" max="60" value="15" /></label>
+            <label>
+              <span class="label-row">
+                Confidence
+                <span class="tip" tabindex="0" data-tip="Ngưỡng tin cậy tối thiểu để tạo đối tượng mới (0.10–0.95). Khuyên dùng 0.42 (lọc nhiễu tốt, vẫn bắt người/xe rõ). Giảm 0.30–0.35 nếu cảnh mờ/xa; tăng 0.50–0.65 để giảm báo giả.">?</span>
+              </span>
+              <input type="number" id="upload-conf" step="0.05" min="0.1" max="0.95" value="0.42" />
+            </label>
+            <label>
+              <span class="label-row">
+                Target FPS
+                <span class="tip tip-right" tabindex="0" data-tip="Tốc độ xử lý AI tối đa cho video này (1–60 khung hình/giây). Mặc định 15 FPS; nếu chạy 4–5 camera song song nên để 8–10 FPS.">?</span>
+              </span>
+              <input type="number" id="upload-fps" step="1" min="1" max="60" value="15" />
+            </label>
           </div>
           <label class="inline-label">
             <input type="checkbox" id="upload-auto-cam" checked style="width:auto" />
-            Auto-publish RTSP &amp; register camera immediately
+            <span class="label-row">
+              Auto-publish RTSP &amp; register camera immediately
+              <span class="tip" tabindex="0" data-tip="Bật để tự phát lặp video thành luồng RTSP local (rtsp://127.0.0.1:8554/...) và thêm ngay vào Live Monitor. Tắt nếu chỉ muốn lưu vào thư viện video.">?</span>
+            </span>
           </label>
           <div class="muted small" id="upload-status"></div>
           <div class="modal-footer">
