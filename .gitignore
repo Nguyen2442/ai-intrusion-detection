@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# Local video datasets & runtime artifacts
+Video_BE/
+data/
+logs/
+captures/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# AI Model weights (auto-downloaded at runtime)
+*.pt
+*.onnx
+*.mlpackage/
+*.engine
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.tmp
+
+# Environment
+.env
+.env.local

@@ -1,0 +1,38 @@
+de bai 2
+
+B2. Hệ thống AI phát hiện sự kiện xâm nhập
+Mục tiêu: Triển khai hệ thống giám sát video trên giao diện web, có khả năng phát sinh sự kiện (event) khi có người hoặc xe cộ đi vào khu vực cần phát hiện (RoI - Region of Interest).
+Yêu cầu triển khai:
+* Có thể giám sát video trên giao diện web.
+* Phát lặp lại file video được cung cấp thành luồng RTSP trên môi trường local.
+* Triển khai API đăng ký camera RTSP.
+* Nhận đầu vào là luồng RTSP từ camera đã đăng ký.
+* Thiết lập khu vực phát hiện (RoI): Tùy chọn thiết lập qua tọa độ hình chữ nhật, tọa độ đa giác, file cấu hình (config file), hoặc giao diện UI đơn giản.
+* Phát hiện đối tượng người hoặc xe cộ (được phép sử dụng các mô hình pre-trained công khai).
+* Đánh giá xem đối tượng được phát hiện có đi vào khu vực chỉ định hay không.
+* Lưu dữ liệu về sự kiện xâm nhập.
+* Lưu sự kiện theo từng camera đã đăng ký.
+* Tra cứu danh sách sự kiện trên giao diện web.
+* Hiển thị trạng thái hoặc cảnh báo trên giao diện web khi phát sinh sự kiện.
+Mỗi sự kiện phải bao gồm tối thiểu các thông tin sau:
+* Thời gian phát sinh.
+* ID Camera.
+* Loại sự kiện.
+* Lớp đối tượng (Object class).
+* ID khu vực phát hiện.
+* Giá trị độ tin cậy (Confidence score).
+* Hình ảnh chụp lại (Capture) hoặc số thứ tự khung hình (Frame number).
+Điểm cộng (Bonus points):
+* Xử lý để không phát sinh sự kiện trùng lặp khi cùng một đối tượng tiếp tục dừng/ở lại trong khu vực phát hiện.
+* Phân biệt rõ các trạng thái: Đi vào (Enter), Lưu lại (Dwell/Loiter), Đi ra (Exit).
+* Truyền tải sự kiện theo thời gian thực qua WebSocket, SSE, hoặc webhook...
+* Lưu lại ảnh chụp màn hình cảnh xảy ra sự kiện.
+Nội dung cần có trong báo cáo:
+* Phương pháp phát video local thành luồng RTSP.
+* Cấu trúc API đăng ký camera và phương pháp quản lý địa chỉ RTSP đã đăng ký.
+* Phương pháp thiết lập khu vực phát hiện (RoI).
+* Mô hình phát hiện đối tượng đã sử dụng và lý do lựa chọn.
+* Logic đánh giá xâm nhập: Dựa trên tâm đối tượng, mức độ đè lấp bounding box, hay cách xử lý đối tượng nằm trên đường ranh giới.
+* Phương pháp chống sự kiện trùng lặp: Debounce, xử lý lưu lại, xử lý tái xâm nhập...
+* Cấu trúc dữ liệu của sự kiện.
+* Kết quả đo lường: FPS suy luận (Inference FPS), độ trễ, mức sử dụng CPU, mức sử dụng GPU, VRAM, dung lượng bộ nhớ.

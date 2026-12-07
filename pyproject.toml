@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ai-intrusion-detection"
+version = "0.1.0"
+description = "Real-time AI video surveillance & RoI intrusion detection system over RTSP with YOLO11, ByteTrack, FastAPI, WebSocket/SSE, and minimalist Web UI."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "aiosqlite>=0.20.0",
+    "fastapi>=0.115.0",
+    "httpx>=0.27.0",
+    "lap>=0.5.0",
+    "opencv-python-headless>=4.10.0",
+    "psutil>=6.0.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.5.0",
+    "pyyaml>=6.0.0",
+    "shapely>=2.0.0",
+    "ultralytics>=8.3.0",
+    "uvicorn[standard]>=0.30.0",
+    "websockets>=13.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.6.0",
+]
+
+[project.scripts]
+intrusion-server = "intrusion.main:run_cli"
+intrusion-rtsp = "scripts.run_rtsp_sim:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/intrusion"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+pythonpath = ["src", "."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
