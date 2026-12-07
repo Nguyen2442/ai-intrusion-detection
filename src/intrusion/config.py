@@ -33,7 +33,7 @@ class AppSettings(BaseSettings):
     yolo_model: str = "models/yolo11s.pt"
     yolo_device: str = "auto"  # "auto" | "mps" | "cuda" | "cpu"
     yolo_imgsz: int = 640
-    default_confidence: float = 0.35
+    default_confidence: float = 0.42
 
     rtsp_host: str = "127.0.0.1"
     rtsp_port: int = 8554

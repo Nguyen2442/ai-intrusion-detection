@@ -157,7 +157,7 @@ class CameraCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     rtsp_url: str = Field(..., min_length=5, max_length=512)
     enabled: bool = True
-    confidence_threshold: float = Field(default=0.35, ge=0.05, le=0.95)
+    confidence_threshold: float = Field(default=0.42, ge=0.05, le=0.95)
     target_fps: float = Field(default=15.0, ge=1.0, le=60.0)
     rois: list[RoiConfig] = Field(default_factory=list)
 
@@ -187,7 +187,7 @@ class CameraConfig(BaseModel):
     name: str
     rtsp_url: str
     enabled: bool = True
-    confidence_threshold: float = 0.35
+    confidence_threshold: float = 0.42
     target_fps: float = 15.0
     rois: list[RoiConfig] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=utc_now)

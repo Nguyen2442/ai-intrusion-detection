@@ -56,7 +56,7 @@ Trước khi viết code, toàn bộ 5 video mẫu đã được phân tích th�
 
 ```mermaid
 flowchart LR
-    V["Local MP4 (Video_BE/b2_zone)"] -->|FFmpeg loop -c:v copy| MTX["MediaMTX RTSP Server (:8554)"]
+    V["Local MP4 (Video_BE/b2_zone)"] -->|FFmpeg loop 1s GOP| MTX["MediaMTX RTSP Server (:8554)"]
     EXT["External RTSP Camera"] --> GRAB
     MTX -->|rtsp://127.0.0.1:8554/stream| GRAB["RtspFrameGrabber (Latest Frame, Auto Reconnect)"]
     GRAB --> PIPE["CameraWorker Pipeline"]

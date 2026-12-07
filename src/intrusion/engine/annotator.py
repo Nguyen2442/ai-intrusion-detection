@@ -34,38 +34,49 @@ def draw_annotations(
     canvas = frame_bgr.copy()
     h, w = canvas.shape[:2]
 
-    # 1. Translucent RoI overlay
-    if compiled_rois:
-        overlay = canvas.copy()
-        for roi in compiled_rois:
-            pts = np.array(roi.vertices_px, dtype=np.int32).reshape((-1, 1, 2))
-            is_alert = roi.config.id in active_roi_ids
-            color = _ROI_ALERT_COLOR if is_alert else _ROI_IDLE_COLOR
-            cv2.fillPoly(overlay, [pts], color)
-        cv2.addWeighted(overlay, 0.18, canvas, 0.82, 0.0, canvas)
+    # 1. Translucent RoI overlay (blend only per-RoI bounding crop for 10x lower memory copy)
+    for roi in compiled_rois:
+        pts = np.array(roi.vertices_px, dtype=np.int32)
+        is_alert = roi.config.id in active_roi_ids
+        color = _ROI_ALERT_COLOR if is_alert else _ROI_IDLE_COLOR
 
-        for roi in compiled_rois:
-            pts = np.array(roi.vertices_px, dtype=np.int32).reshape((-1, 1, 2))
-            is_alert = roi.config.id in active_roi_ids
-            color = _ROI_ALERT_COLOR if is_alert else _ROI_IDLE_COLOR
-            thickness = 3 if is_alert else 2
-            cv2.polylines(canvas, [pts], isClosed=True, color=color, thickness=thickness, lineType=cv2.LINE_AA)
+        rx1 = max(0, int(pts[:, 0].min()))
+        ry1 = max(0, int(pts[:, 1].min()))
+        rx2 = min(w, int(pts[:, 0].max()) + 1)
+        ry2 = min(h, int(pts[:, 1].max()) + 1)
+        if rx2 > rx1 and ry2 > ry1:
+            crop = canvas[ry1:ry2, rx1:rx2]
+            crop_overlay = crop.copy()
+            shifted = (pts - np.array([[rx1, ry1]], dtype=np.int32)).reshape((-1, 1, 2))
+            cv2.fillPoly(crop_overlay, [shifted], color)
+            cv2.addWeighted(crop_overlay, 0.18, crop, 0.82, 0.0, crop)
 
-            # Label top-most RoI vertex
-            lx, ly = min(roi.vertices_px, key=lambda p: (p[1], p[0]))
-            ly_clamped = max(24, min(h - 10, ly - 8))
-            lx_clamped = max(8, min(w - 160, lx))
-            tag = f"{roi.config.name} [{'ALERT' if is_alert else 'ARMED'}]"
-            cv2.putText(
-                canvas,
-                tag,
-                (lx_clamped, ly_clamped),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.55,
-                color,
-                2,
-                cv2.LINE_AA,
-            )
+        poly_pts = pts.reshape((-1, 1, 2))
+        thickness = 3 if is_alert else 2
+        cv2.polylines(
+            canvas,
+            [poly_pts],
+            isClosed=True,
+            color=color,
+            thickness=thickness,
+            lineType=cv2.LINE_AA,
+        )
+
+        # Label top-most RoI vertex cleanly below the top HUD bar
+        lx, ly = min(roi.vertices_px, key=lambda p: (p[1], p[0]))
+        ly_clamped = max(56, min(h - 10, ly - 8))
+        lx_clamped = max(8, min(w - 180, lx))
+        tag = f"{roi.config.name} [{'ALERT' if is_alert else 'ARMED'}]"
+        cv2.putText(
+            canvas,
+            tag,
+            (lx_clamped, ly_clamped),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.55,
+            color,
+            2,
+            cv2.LINE_AA,
+        )
 
     # 2. Tracked bounding boxes and phase badges
     for obj in tracked_objects:
@@ -78,14 +89,17 @@ def draw_annotations(
         color = _PHASE_COLORS.get(obj.phase, (248, 189, 56))
         cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
 
-        # Draw foot anchor dot
+        # Foot anchor dot
         fx, fy = (x1 + x2) // 2, y2
         cv2.circle(canvas, (fx, fy), 4, color, -1)
 
         phase_suffix = f" [{obj.phase.value}]" if obj.phase != ZoneTrackPhase.OUTSIDE else ""
         label = f"#{obj.track_id} {obj.class_name} {obj.confidence:.2f}{phase_suffix}"
         (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
-        ty_top = max(0, y1 - th - 8)
+        # Keep label clear of the 34px HUD bar at top
+        ty_top = y1 - th - 8
+        if ty_top < 36:
+            ty_top = min(h - th - 8, y1 + 2)
         cv2.rectangle(canvas, (x1, ty_top), (min(w - 1, x1 + tw + 8), ty_top + th + 8), color, -1)
         cv2.putText(
             canvas,

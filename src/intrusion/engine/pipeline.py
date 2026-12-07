@@ -25,8 +25,13 @@ from intrusion.streaming import RtspFrameGrabber
 logger = logging.getLogger(__name__)
 
 
-def _encode_jpeg(frame_bgr: np.ndarray, quality: int) -> bytes:
-    ok, buf = cv2.imencode(".jpg", frame_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+def _encode_jpeg(frame_bgr: np.ndarray, quality: int, *, max_width: int = 960) -> bytes:
+    h, w = frame_bgr.shape[:2]
+    img = frame_bgr
+    if max_width > 0 and w > max_width:
+        new_h = max(32, round(h * (max_width / float(w))))
+        img = cv2.resize(frame_bgr, (max_width, new_h), interpolation=cv2.INTER_AREA)
+    ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
     if not ok:
         return b""
     return buf.tobytes()
@@ -60,7 +65,9 @@ class CameraWorker:
         self._frame_cond = threading.Condition()
         self._latest_jpeg: bytes | None = None
         self._latest_raw_frame: np.ndarray | None = None
+        self._latest_annotated_frame: np.ndarray | None = None
         self._latest_jpeg_seq: int = 0
+        self._last_viewer_at: float = time.monotonic()  # Encode immediately during initial warm frames
 
         self._runtime = CameraRuntimeState(camera_id=config.id, status=CameraStatus.STOPPED)
         self._stop_event = threading.Event()
@@ -120,7 +127,10 @@ class CameraWorker:
 
     def get_latest_jpeg(self, last_seq: int = 0, timeout: float = 1.0) -> tuple[bytes | None, int]:
         """Wait for the next annotated JPEG frame newer than last_seq."""
+        self._last_viewer_at = time.monotonic()
         with self._frame_cond:
+            if self._latest_jpeg is None and self._latest_annotated_frame is not None:
+                self._latest_jpeg = _encode_jpeg(self._latest_annotated_frame, self.mjpeg_quality)
             if self._latest_jpeg is None or self._latest_jpeg_seq <= last_seq:
                 self._frame_cond.wait(timeout=timeout)
             return self._latest_jpeg, self._latest_jpeg_seq
@@ -131,7 +141,7 @@ class CameraWorker:
             raw = self._latest_raw_frame
         if raw is None:
             return None
-        return _encode_jpeg(raw, quality=85)
+        return _encode_jpeg(raw, quality=85, max_width=1280)
 
     def _run_loop(self) -> None:
         last_grab_seq = 0
@@ -157,7 +167,15 @@ class CameraWorker:
                 # Fetch detections slightly below threshold to aid ByteTrack two-stage matching
                 detect_conf = min(self.config.confidence_threshold, 0.25)
                 detections = self.detector.detect(grabbed.frame_bgr, conf_threshold=detect_conf)
-                tracked = self._tracker.update(detections, frame_bgr=grabbed.frame_bgr)
+                tracked_all = self._tracker.update(detections, frame_bgr=grabbed.frame_bgr)
+                # Suppress low-confidence transient detections while preserving confirmed tracks
+                confirmed_tids = {tid for _, tid in self._fsm._states}
+                tracked = [
+                    obj
+                    for obj in tracked_all
+                    if obj.confidence >= self.config.confidence_threshold
+                    or obj.track_id in confirmed_tids
+                ]
                 events = self._fsm.step(
                     tracked,
                     frame_width=grabbed.width,
@@ -199,15 +217,17 @@ class CameraWorker:
                 for ev in events:
                     self.event_bus.publish_from_thread(ev, snapshot_bgr=annotated)
 
-                jpeg_bytes = _encode_jpeg(annotated, self.mjpeg_quality)
+                viewer_active = (time.monotonic() - self._last_viewer_at) < 4.0
+                jpeg_bytes = _encode_jpeg(annotated, self.mjpeg_quality) if viewer_active else b""
 
                 with self._state_lock:
                     self._runtime = runtime_snapshot
                     self._latest_raw_frame = grabbed.frame_bgr
+                    self._latest_annotated_frame = annotated
                 with self._frame_cond:
                     if jpeg_bytes:
                         self._latest_jpeg = jpeg_bytes
-                        self._latest_jpeg_seq += 1
+                    self._latest_jpeg_seq += 1
                     self._frame_cond.notify_all()
 
             except Exception as exc:

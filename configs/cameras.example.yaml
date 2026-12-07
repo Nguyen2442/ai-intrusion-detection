@@ -4,8 +4,8 @@ cameras:
     name: Road 2 - Highway Checkpoint
     rtsp_url: rtsp://127.0.0.1:8554/Road_2
     enabled: true
-    confidence_threshold: 0.35
-    target_fps: 15.0
+    confidence_threshold: 0.42
+    target_fps: 8.0
     rois:
       - id: zone_left_lane
         name: Restricted Left Lane
@@ -32,8 +32,8 @@ cameras:
     name: CCTV 3 - Retail Store
     rtsp_url: rtsp://127.0.0.1:8554/cctv3
     enabled: true
-    confidence_threshold: 0.35
-    target_fps: 13.0
+    confidence_threshold: 0.42
+    target_fps: 8.0
     rois:
       - id: zone_entrance_mat
         name: Store Entrance Zone
@@ -72,8 +72,8 @@ cameras:
     name: Factory 1 - Warehouse Rack & Panel
     rtsp_url: rtsp://127.0.0.1:8554/factory1
     enabled: true
-    confidence_threshold: 0.35
-    target_fps: 15.0
+    confidence_threshold: 0.42
+    target_fps: 8.0
     rois:
       - id: zone_hazard_aisle
         name: Hazard Rack Zone
@@ -95,18 +95,18 @@ cameras:
     name: Factory 2 - Machine Corridor
     rtsp_url: rtsp://127.0.0.1:8554/factory2
     enabled: true
-    confidence_threshold: 0.35
-    target_fps: 15.0
+    confidence_threshold: 0.42
+    target_fps: 8.0
     rois:
       - id: zone_machine_corridor
         name: Machinery Corridor
         shape: polygon
         coord_mode: normalized
         points:
-          - [0.61, 0.55]
-          - [0.88, 0.55]
-          - [0.92, 0.88]
-          - [0.58, 0.88]
+          - [0.56, 0.55]
+          - [0.85, 0.55]
+          - [0.89, 0.88]
+          - [0.54, 0.88]
         allowed_classes: [person]
         anchor_strategy: bottom_center
         dwell_seconds: 2.0
@@ -120,8 +120,8 @@ cameras:
     name: Factory 3 - Safety Floor Line
     rtsp_url: rtsp://127.0.0.1:8554/factory3
     enabled: true
-    confidence_threshold: 0.35
-    target_fps: 15.0
+    confidence_threshold: 0.42
+    target_fps: 8.0
     rois:
       - id: zone_safety_floor
         name: Yellow Floor Perimeter
