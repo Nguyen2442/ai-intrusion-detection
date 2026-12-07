@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Intrusion Detection</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" id="ws-dot" title="WebSocket status"></span>
+        <h1>AI Intrusion Detection</h1>
+        <span class="ws-label" id="ws-label">CONNECTING</span>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="live">Live Monitor</button>
+        <button class="tab" data-tab="roi">RoI Editor</button>
+        <button class="tab" data-tab="events">Events</button>
+        <button class="tab" data-tab="cameras">Cameras &amp; Metrics</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button class="btn btn-secondary" id="btn-demo">Load Demo Streams</button>
+        <button class="btn btn-primary" id="btn-add-cam">+ Add Camera</button>
+      </div>
+    </header>
+
+    <div class="alert-banner hidden" id="alert-banner">
+      <div class="alert-banner-dot"></div>
+      <span id="alert-banner-text">Intrusion detected</span>
+      <button class="btn btn-xs btn-ghost" id="btn-dismiss-banner">Dismiss</button>
+    </div>
+
+    <main class="container">
+      <!-- TAB 1: LIVE MONITOR -->
+      <section class="view active" id="view-live">
+        <div class="live-layout">
+          <div class="live-main">
+            <div class="section-bar">
+              <div class="section-title">
+                <h2>Camera Feeds</h2>
+                <span class="muted" id="live-cam-count">0 cameras</span>
+              </div>
+              <div class="section-controls">
+                <label class="inline-label">
+                  Grid
+                  <select id="grid-cols">
+                    <option value="auto" selected>Auto</option>
+                    <option value="1">1 Col</option>
+                    <option value="2">2 Cols</option>
+                    <option value="3">3 Cols</option>
+                  </select>
+                </label>
+                <button class="btn btn-xs btn-secondary hidden" id="btn-exit-focus">Back to Grid</button>
+              </div>
+            </div>
+            <div class="camera-grid" id="camera-grid"></div>
+            <div class="empty-state hidden" id="live-empty">
+              <p>No cameras registered yet.</p>
+              <p class="muted">Click <strong>Load Demo Streams</strong> to launch local RTSP test cameras or <strong>+ Add Camera</strong> to connect an RTSP feed.</p>
+            </div>
+          </div>
+
+          <aside class="live-sidebar">
+            <div class="kpi-grid">
+              <div class="kpi">
+                <span class="kpi-label">Intrusions</span>
+                <span class="kpi-value danger" id="kpi-intrusions">0</span>
+              </div>
+              <div class="kpi">
+                <span class="kpi-label">Events</span>
+                <span class="kpi-value" id="kpi-events">0</span>
+              </div>
+              <div class="kpi">
+                <span class="kpi-label">Total FPS</span>
+                <span class="kpi-value mono" id="kpi-fps">0.0</span>
+              </div>
+              <div class="kpi">
+                <span class="kpi-label">CPU / RAM</span>
+                <span class="kpi-value mono" id="kpi-sys">0%</span>
+              </div>
+            </div>
+
+            <div class="panel-header">
+              <h3>Real-Time Alerts</h3>
+              <button class="btn btn-xs btn-ghost" id="btn-clear-feed">Clear</button>
+            </div>
+            <div class="alert-feed" id="alert-feed">
+              <div class="muted empty-feed">Waiting for intrusion events...</div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TAB 2: ROI EDITOR -->
+      <section class="view" id="view-roi">
+        <div class="roi-layout">
+          <div class="roi-canvas-panel">
+            <div class="section-bar">
+              <div class="section-controls">
+                <label class="inline-label">
+                  Camera
+                  <select id="roi-camera-select"></select>
+                </label>
+                <button class="btn btn-xs btn-secondary" id="btn-roi-refresh">Refresh Frame</button>
+              </div>
+              <div class="section-controls">
+                <button class="btn btn-xs btn-primary" data-draw-mode="polygon" id="btn-mode-poly">Polygon</button>
+                <button class="btn btn-xs btn-secondary" data-draw-mode="rectangle" id="btn-mode-rect">Rectangle</button>
+                <button class="btn btn-xs btn-secondary" id="btn-roi-finish">Finish Shape</button>
+                <button class="btn btn-xs btn-ghost" id="btn-roi-clear-draft">Clear Draft</button>
+              </div>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="roi-canvas"></canvas>
+              <div class="canvas-hint" id="canvas-hint">
+                Click points on the image to draw a polygon (double-click or press Finish Shape), or switch to Rectangle mode and drag.
+              </div>
+            </div>
+          </div>
+
+          <aside class="roi-sidebar">
+            <div class="panel-header">
+              <h3>Configured Zones</h3>
+              <button class="btn btn-xs btn-primary" id="btn-roi-save-all">Save to Camera</button>
+            </div>
+            <div class="roi-list" id="roi-list"></div>
+
+            <form class="form-card" id="roi-form">
+              <h4 id="roi-form-title">New / Selected Zone</h4>
+              <div class="form-row two">
+                <label>Zone ID <input type="text" id="roi-id" value="zone_1" required /></label>
+                <label>Name <input type="text" id="roi-name" value="Restricted Zone" required /></label>
+              </div>
+              <div class="form-row two">
+                <label>
+                  Anchor Rule
+                  <select id="roi-anchor">
+                    <option value="hybrid">hybrid (foot + overlap)</option>
+                    <option value="bottom_center">bottom_center</option>
+                    <option value="center">center</option>
+                    <option value="bbox_overlap">bbox_overlap</option>
+                  </select>
+                </label>
+                <label>Dwell (s) <input type="number" id="roi-dwell" step="0.5" min="0.5" value="3.0" /></label>
+              </div>
+              <div class="form-row two">
+                <label>Min Overlap <input type="number" id="roi-overlap" step="0.05" min="0.05" max="1.0" value="0.25" /></label>
+                <label>Debounce Frames <input type="number" id="roi-debounce" step="1" min="1" max="30" value="3" /></label>
+              </div>
+              <div class="form-group">
+                <span class="field-label">Target Classes</span>
+                <div class="checkbox-row" id="roi-classes">
+                  <label><input type="checkbox" value="person" checked /> person</label>
+                  <label><input type="checkbox" value="car" checked /> car</label>
+                  <label><input type="checkbox" value="motorcycle" checked /> motorcycle</label>
+                  <label><input type="checkbox" value="truck" checked /> truck</label>
+                  <label><input type="checkbox" value="bus" checked /> bus</label>
+                  <label><input type="checkbox" value="bicycle" /> bicycle</label>
+                </div>
+              </div>
+              <label>
+                Coordinates JSON (normalized [0..1])
+                <textarea id="roi-points-json" rows="4" class="mono">[]</textarea>
+              </label>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-secondary">Apply Zone to List</button>
+              </div>
+            </form>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TAB 3: EVENT HISTORY -->
+      <section class="view" id="view-events">
+        <div class="section-bar">
+          <div class="section-controls wrap">
+            <select id="flt-camera"><option value="">All Cameras</option></select>
+            <select id="flt-type">
+              <option value="">All Types</option>
+              <option value="ENTER">ENTER</option>
+              <option value="DWELL">DWELL</option>
+              <option value="EXIT">EXIT</option>
+            </select>
+            <select id="flt-category">
+              <option value="">All Categories</option>
+              <option value="person">Person</option>
+              <option value="vehicle">Vehicle</option>
+            </select>
+            <select id="flt-class">
+              <option value="">All Classes</option>
+              <option value="person">person</option>
+              <option value="car">car</option>
+              <option value="motorcycle">motorcycle</option>
+              <option value="truck">truck</option>
+              <option value="bus">bus</option>
+              <option value="bicycle">bicycle</option>
+            </select>
+            <button class="btn btn-xs btn-primary" id="btn-events-refresh">Refresh</button>
+          </div>
+          <div class="section-controls">
+            <span class="muted" id="events-total">0 events</span>
+            <button class="btn btn-xs btn-danger" id="btn-events-clear">Clear History</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Camera</th>
+                <th>Event</th>
+                <th>Class</th>
+                <th>RoI</th>
+                <th>Track</th>
+                <th>Conf</th>
+                <th>Frame</th>
+                <th>Dwell</th>
+                <th>Capture</th>
+              </tr>
+            </thead>
+            <tbody id="events-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 4: CAMERAS & METRICS -->
+      <section class="view" id="view-cameras">
+        <div class="split-grid">
+          <div class="card">
+            <div class="panel-header">
+              <h3>Local RTSP Simulator (MediaMTX + FFmpeg)</h3>
+              <div class="section-controls">
+                <button class="btn btn-xs btn-primary" id="btn-sim-start">Start Streams</button>
+                <button class="btn btn-xs btn-secondary" id="btn-sim-stop">Stop Streams</button>
+              </div>
+            </div>
+            <div id="sim-status-body" class="muted">Loading simulator status...</div>
+          </div>
+
+          <div class="card">
+            <div class="panel-header">
+              <h3>System &amp; AI Performance</h3>
+              <button class="btn btn-xs btn-secondary" id="btn-metrics-refresh">Refresh</button>
+            </div>
+            <div class="metrics-grid" id="metrics-summary"></div>
+          </div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="panel-header">
+            <h3>Registered RTSP Cameras</h3>
+            <div class="section-controls">
+              <button class="btn btn-xs btn-secondary" id="btn-export-cfg">Export JSON</button>
+              <button class="btn btn-xs btn-secondary" id="btn-import-cfg">Import YAML/JSON</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Name</th>
+                  <th>RTSP URL</th>
+                  <th>Status</th>
+                  <th>RoIs</th>
+                  <th>FPS</th>
+                  <th>Latency</th>
+                  <th>Events</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="cameras-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- MODAL: ADD CAMERA -->
+    <div class="modal-backdrop hidden" id="modal-camera">
+      <div class="modal">
+        <div class="modal-header">
+          <h3>Register RTSP Camera</h3>
+          <button class="btn btn-xs btn-ghost" data-close="modal-camera">✕</button>
+        </div>
+        <form id="form-add-camera" class="modal-body">
+          <div class="form-row two">
+            <label>Camera ID <input type="text" id="cam-id" placeholder="cam_gate_1" required /></label>
+            <label>Name <input type="text" id="cam-name" placeholder="Main Gate" required /></label>
+          </div>
+          <label>
+            RTSP URL
+            <div class="inline-group">
+              <input type="text" id="cam-url" placeholder="rtsp://127.0.0.1:8554/factory1" required />
+              <button type="button" class="btn btn-secondary" id="btn-probe-url">Probe</button>
+            </div>
+          </label>
+          <div class="muted small" id="probe-result"></div>
+          <div class="form-row two">
+            <label>Confidence Threshold <input type="number" id="cam-conf" step="0.05" min="0.1" max="0.95" value="0.35" /></label>
+            <label>Target FPS <input type="number" id="cam-fps" step="1" min="1" max="60" value="15" /></label>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-close="modal-camera">Cancel</button>
+            <button type="submit" class="btn btn-primary">Register Camera</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL: IMPORT CONFIG -->
+    <div class="modal-backdrop hidden" id="modal-import">
+      <div class="modal">
+        <div class="modal-header">
+          <h3>Import Cameras &amp; RoIs (YAML or JSON)</h3>
+          <button class="btn btn-xs btn-ghost" data-close="modal-import">✕</button>
+        </div>
+        <form id="form-import-cfg" class="modal-body">
+          <textarea id="import-payload" rows="10" class="mono" placeholder="Paste YAML or JSON matching configs/cameras.example.yaml..."></textarea>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-close="modal-import">Cancel</button>
+            <button type="submit" class="btn btn-primary">Import Config</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL: CAPTURE LIGHTBOX -->
+    <div class="modal-backdrop hidden" id="modal-capture">
+      <div class="modal modal-lg">
+        <div class="modal-header">
+          <h3 id="capture-title">Event Capture</h3>
+          <button class="btn btn-xs btn-ghost" data-close="modal-capture">✕</button>
+        </div>
+        <div class="modal-body">
+          <img id="capture-img" class="capture-preview" alt="Event capture snapshot" />
+          <div class="capture-meta mono" id="capture-meta"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast-stack" id="toast-stack"></div>
+
+    <script type="module" src="/static/app.js"></script>
+  </body>
+</html>

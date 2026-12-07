@@ -27,6 +27,13 @@ def client(tmp_path: Path):
 
 
 def test_health_and_metrics_endpoints(client: TestClient) -> None:
+    ui = client.get("/")
+    assert ui.status_code == 200
+    assert "AI Intrusion Detection" in ui.text
+
+    js = client.get("/static/app.js")
+    assert js.status_code == 200
+
     r = client.get("/api/v1/health")
     assert r.status_code == 200
     assert r.json()["status"] == "ok"
